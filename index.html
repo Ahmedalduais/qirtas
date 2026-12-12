@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/qirtas-mark.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0a0b0d" />
+    <title>Qirtas — agent terminal</title>
+    <script>
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var queryTheme = params.get("theme");
+        var queryLang = params.get("lang");
+        if (queryTheme === "dark" || queryTheme === "light") {
+          localStorage.setItem("cersei-theme", queryTheme);
+        }
+        if (queryLang === "en" || queryLang === "ar") {
+          localStorage.setItem("cersei-lang", queryLang);
+        }
+        var storedTheme = localStorage.getItem("cersei-theme");
+        if (storedTheme !== "light") {
+          document.documentElement.classList.add("dark");
+        }
+        var storedLang = localStorage.getItem("cersei-lang");
+        if (storedLang === "en") {
+          document.documentElement.lang = "en";
+          document.documentElement.dir = "ltr";
+        }
+      } catch (error) {
+        document.documentElement.classList.add("dark");
+      }
+    </script>
+  </head>
+
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

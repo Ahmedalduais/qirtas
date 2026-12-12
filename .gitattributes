@@ -1,0 +1,9 @@
+# Normalise line endings so a Windows checkout and a Linux CI agree.
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.icns binary
+
+# Keep diffs readable for the vendored crate sources.
+src-tauri/vendor/** -text

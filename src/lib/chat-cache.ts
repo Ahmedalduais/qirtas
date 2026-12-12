@@ -1,0 +1,163 @@
+import type { ChatMessage, Task } from "@/lib/chat-data";
+
+export type ChatSnapshot = {
+  messages: ChatMessage[];
+  tasks: Task[];
+  agentId: string;
+  modelId: string;
+  /** Epoch milliseconds of the last write; used by the sessions screen. */
+  updatedAt?: number;
+};
+
+/**
+ * Transcripts survive tab switches, reloads and app restarts. They are written
+ * through a short debounce because streaming appends a message update per token,
+ * and a single `JSON.stringify` per token would stall the renderer.
+ */
+const STORAGE_KEY = "cersei-transcripts";
+const DEBOUNCE_MS = 600;
+
+function isSnapshot(value: unknown): value is ChatSnapshot {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  return (
+    Array.isArray(record.messages) &&
+    Array.isArray(record.tasks) &&
+    typeof record.agentId === "string" &&
+    typeof record.modelId === "string"
+  );
+}
+
+/** A message that was mid-stream when the app closed is no longer live. */
+function settle(messages: ChatMessage[]): ChatMessage[] {
+  return messages.map((message) => {
+    if (message.kind === "assistant" && message.streaming) {
+      return { ...message, streaming: false };
+    }
+    if (message.kind === "edit" && message.applying) {
+      return { ...message, applying: false };
+    }
+    if (message.kind === "reasoning" && message.running) {
+      return { ...message, running: false };
+    }
+    return message;
+  });
+}
+
+function loadSnapshots(): Map<string, ChatSnapshot> {
+  const snapshots = new Map<string, ChatSnapshot>();
+  if (typeof window === "undefined") return snapshots;
+
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return snapshots;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return snapshots;
+
+    for (const [key, value] of Object.entries(parsed)) {
+      if (!isSnapshot(value)) continue;
+      snapshots.set(key, { ...value, messages: settle(value.messages) });
+    }
+  } catch {
+    /* corrupt storage: start clean */
+  }
+
+  return snapshots;
+}
+
+const snapshots = loadSnapshots();
+let flushHandle: number | null = null;
+let hooked = false;
+
+/** Messages kept when even one transcript is too large for the quota. */
+const TRIMMED_MESSAGES = 300;
+const TRIMMED_OUTPUT = 8_000;
+
+function writeAll(entries: [string, ChatSnapshot][]) {
+  window.localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify(Object.fromEntries(entries)),
+  );
+}
+
+/** Last-resort shrink of one transcript so the tab still restores. */
+function trimSnapshot(snapshot: ChatSnapshot): ChatSnapshot {
+  const messages = snapshot.messages
+    .slice(-TRIMMED_MESSAGES)
+    .map((message) =>
+      message.kind === "tool" &&
+      message.output &&
+      message.output.length > TRIMMED_OUTPUT
+        ? { ...message, output: `${message.output.slice(0, TRIMMED_OUTPUT)}…` }
+        : message,
+    );
+  return { ...snapshot, messages };
+}
+
+function flush() {
+  flushHandle = null;
+  if (typeof window === "undefined") return;
+  const entries = [...snapshots.entries()];
+  try {
+    writeAll(entries);
+    return;
+  } catch {
+    /* quota: retry below with fewer transcripts */
+  }
+
+  // The live Map keeps every tab for this session; only the on-disk copy is
+  // pruned, oldest first, until the quota fits. Previously the write was
+  // dropped after a single failure, so a full disk silently froze transcripts
+  // at the moment the user started the longest conversations.
+  let keep = [...entries].sort(
+    (a, b) => (a[1].updatedAt ?? 0) - (b[1].updatedAt ?? 0),
+  );
+  while (keep.length > 1) {
+    keep = keep.slice(Math.max(1, Math.floor(keep.length / 2)));
+    try {
+      writeAll(keep);
+      return;
+    } catch {
+      /* shrink further */
+    }
+  }
+
+  if (keep.length === 1) {
+    try {
+      writeAll([[keep[0][0], trimSnapshot(keep[0][1])]]);
+    } catch {
+      /* privacy mode or a single transcript over quota: memory only */
+    }
+  }
+}
+
+export function readChatSnapshot(paneId: string): ChatSnapshot | undefined {
+  return snapshots.get(paneId);
+}
+
+/** Every stored transcript, used by the browser-preview sessions list. */
+export function listChatSnapshots(): { paneId: string; snapshot: ChatSnapshot }[] {
+  return [...snapshots.entries()].map(([paneId, snapshot]) => ({
+    paneId,
+    snapshot,
+  }));
+}
+
+export function writeChatSnapshot(paneId: string, snapshot: ChatSnapshot) {
+  snapshots.set(paneId, { ...snapshot, updatedAt: Date.now() });
+  if (typeof window === "undefined") return;
+  if (flushHandle !== null) return;
+
+  flushHandle = window.setTimeout(flush, DEBOUNCE_MS);
+  // A reload can happen before the debounce fires.
+  if (!hooked) {
+    hooked = true;
+    window.addEventListener("beforeunload", flush);
+  }
+}
+
+export function forgetChatSnapshot(paneId: string) {
+  if (!snapshots.delete(paneId)) return;
+  if (typeof window === "undefined") return;
+  flush();
+}

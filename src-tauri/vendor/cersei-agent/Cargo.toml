@@ -1,0 +1,38 @@
+[package]
+name = "cersei-agent"
+version = "0.2.6"
+edition = "2021"
+authors = ["Adib Mohsin"]
+license = "MIT"
+repository = "https://github.com/pacifio/cersei"
+description = "Agent builder, agentic loop, streaming, and reporters for the Cersei SDK"
+
+[lib]
+name = "cersei_agent"
+path = "src/lib.rs"
+
+# Vendored from cersei-agent 0.2.6. The runner is patched to remove the
+# benchmark-only nudges from normal sessions and to keep whole source files in
+# the model's context. See `src/runner.rs`.
+
+[dependencies]
+cersei-types = "0.2.6"
+cersei-provider = "0.2.6"
+cersei-tools = "0.2.6"
+cersei-hooks = "0.2.6"
+cersei-memory = "0.2.6"
+cersei-mcp = "0.2.6"
+cersei-compression = "0.2.6"
+async-trait = "0.1"
+tokio = { version = "1.44", features = ["full"] }
+tokio-stream = "0.1"
+tokio-util = { version = "0.7", features = ["codec", "rt"] }
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+parking_lot = "0.12"
+chrono = { version = "0.4", features = ["serde"] }
+anyhow = "1"
+tempfile = "3"

@@ -1,0 +1,556 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Only the Latin subset is used; the other scripts fall back to system fonts. */
+@font-face {
+  font-family: "JetBrains Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  color-scheme: light;
+  --background: oklch(0.972 0.003 265);
+  --foreground: oklch(0.245 0.008 265);
+  --card: oklch(0.995 0.001 265);
+  --card-foreground: oklch(0.245 0.008 265);
+  --popover: oklch(0.998 0 0);
+  --popover-foreground: oklch(0.245 0.008 265);
+  --primary: oklch(0.28 0.006 265);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.945 0.004 265);
+  --secondary-foreground: oklch(0.245 0.008 265);
+  --muted: oklch(0.94 0.004 265);
+  --muted-foreground: oklch(0.44 0.009 265);
+  --accent: oklch(0.94 0.004 265);
+  --accent-foreground: oklch(0.245 0.008 265);
+  --destructive: oklch(0.56 0.2 27);
+  --border: oklch(0.885 0.005 265);
+  --input: oklch(0.87 0.005 265);
+  --ring: oklch(0.55 0.01 265);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.5rem;
+  --sidebar: oklch(0.955 0.003 265);
+  --sidebar-foreground: oklch(0.245 0.008 265);
+  --sidebar-primary: oklch(0.28 0.006 265);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.925 0.005 265);
+  --sidebar-accent-foreground: oklch(0.245 0.008 265);
+  --sidebar-border: oklch(0.885 0.005 265);
+  --sidebar-ring: oklch(0.55 0.01 265);
+  --term-bg: oklch(0.972 0.002 265);
+  --term-fg: oklch(0.3 0.008 265);
+  --term-dim: oklch(0.49 0.009 265);
+  --term-border: oklch(0.9 0.004 265);
+  --code-bg: oklch(0.962 0.003 265);
+  --code-fg: oklch(0.31 0.008 265);
+  --tok-comment: oklch(0.53 0.012 150);
+  --tok-string: oklch(0.47 0.12 32);
+  --tok-number: oklch(0.47 0.11 265);
+  --tok-keyword: oklch(0.44 0.16 300);
+  --tok-type: oklch(0.45 0.1 210);
+  --tok-function: oklch(0.45 0.11 250);
+  --tok-meta: oklch(0.5 0.1 80);
+  --app-font:
+    "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system,
+    "Noto Sans Arabic", Tahoma, Arial, sans-serif;
+  --app-font-mono:
+    "JetBrains Mono Variable", "Cascadia Mono", Consolas, ui-monospace,
+    monospace;
+  /* Text-only scale, separate from the webview zoom. */
+  --font-scale: 1;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.185 0.005 265);
+  --foreground: oklch(0.955 0.002 260);
+  --card: oklch(0.215 0.005 265);
+  --card-foreground: oklch(0.955 0.002 260);
+  --popover: oklch(0.235 0.006 265);
+  --popover-foreground: oklch(0.955 0.002 260);
+  --primary: oklch(0.93 0.002 265);
+  --primary-foreground: oklch(0.195 0 0);
+  --secondary: oklch(0.255 0.006 265);
+  --secondary-foreground: oklch(0.955 0.002 260);
+  --muted: oklch(0.255 0.006 265);
+  --muted-foreground: oklch(0.74 0.008 265);
+  --accent: oklch(0.26 0.006 265);
+  --accent-foreground: oklch(0.955 0.002 260);
+  --destructive: oklch(0.72 0.17 22);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.62 0.01 265);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0.005 265);
+  --sidebar-foreground: oklch(0.955 0.002 260);
+  --sidebar-primary: oklch(0.93 0.002 265);
+  --sidebar-primary-foreground: oklch(0.195 0 0);
+  --sidebar-accent: oklch(0.255 0.006 265);
+  --sidebar-accent-foreground: oklch(0.955 0.002 260);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.62 0.01 265);
+  --term-bg: oklch(0.155 0.005 265);
+  --term-fg: oklch(0.91 0.003 260);
+  --term-dim: oklch(0.63 0.008 265);
+  --term-border: oklch(1 0 0 / 10%);
+  --code-bg: oklch(0.165 0.005 265);
+  --code-fg: oklch(0.9 0.003 260);
+  --tok-comment: oklch(0.66 0.04 150);
+  --tok-string: oklch(0.78 0.11 45);
+  --tok-number: oklch(0.78 0.1 250);
+  --tok-keyword: oklch(0.78 0.13 310);
+  --tok-type: oklch(0.8 0.09 200);
+  --tok-function: oklch(0.82 0.08 235);
+  --tok-meta: oklch(0.8 0.1 85);
+}
+
+@theme inline {
+  --font-heading:
+    "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Tahoma,
+    sans-serif;
+  --font-sans:
+    "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system,
+    "Noto Sans Arabic", Tahoma, Arial, sans-serif;
+  --font-mono:
+    "JetBrains Mono Variable", "Cascadia Mono", Consolas, ui-monospace,
+    monospace;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--foreground) 22%, transparent)
+      transparent;
+  }
+
+  html {
+    font-family: var(--app-font);
+    font-size: 16px;
+    line-height: 1.55;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+    background-color: var(--background);
+    height: 100%;
+    overscroll-behavior: none;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    margin: 0;
+    min-height: 100dvh;
+    overflow: hidden;
+    font-synthesis: none;
+  }
+
+  html[dir="rtl"] body {
+    line-height: 1.7;
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--foreground) 20%, transparent);
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--foreground) 18%, transparent);
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklch, var(--foreground) 30%, transparent);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+
+  button {
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* App surfaces                                                        */
+/* ------------------------------------------------------------------ */
+
+.app-surface {
+  background-image:
+    radial-gradient(
+      1000px 600px at 75% -12%,
+      color-mix(in oklch, var(--foreground) 3.5%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      800px 480px at -10% 108%,
+      color-mix(in oklch, var(--foreground) 2.5%, transparent),
+      transparent 70%
+    );
+}
+
+.chat-grid {
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--foreground) 22%, transparent) 0.7px,
+    transparent 0.7px
+  );
+  background-size: 24px 24px;
+  opacity: 0.18;
+  mask-image: linear-gradient(to bottom, black 0%, transparent 78%);
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, transparent 78%);
+}
+
+.dark .chat-grid {
+  opacity: 0.12;
+}
+
+.composer-shell {
+  transition: box-shadow 160ms ease;
+}
+
+.composer-shell:focus-within {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--foreground) 28%, var(--border)),
+    0 0 0 3px color-mix(in oklch, var(--foreground) 5%, transparent),
+    0 22px 54px -26px color-mix(in oklch, var(--foreground) 22%, transparent);
+}
+
+.terminal-surface {
+  background: var(--term-bg);
+  color: var(--term-fg);
+}
+
+.terminal-surface .xterm {
+  height: 100%;
+  padding: 0;
+}
+
+.terminal-surface .xterm-viewport {
+  background-color: transparent !important;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--term-fg) 22%, transparent)
+    transparent;
+}
+
+.terminal-surface .xterm-viewport::-webkit-scrollbar {
+  width: 8px;
+}
+
+.terminal-surface .xterm-viewport::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--term-fg) 22%, transparent);
+}
+
+.code-surface {
+  background: var(--code-bg);
+  color: var(--code-fg);
+}
+
+/* Markdown code-block tokens (src/lib/highlight.ts) */
+.tok-comment {
+  color: var(--tok-comment);
+  font-style: italic;
+}
+.tok-string {
+  color: var(--tok-string);
+}
+.tok-number {
+  color: var(--tok-number);
+}
+.tok-keyword {
+  color: var(--tok-keyword);
+}
+.tok-type {
+  color: var(--tok-type);
+}
+.tok-function {
+  color: var(--tok-function);
+}
+.tok-meta {
+  color: var(--tok-meta);
+}
+
+.tab-strip {
+  scrollbar-width: none;
+}
+
+.tab-strip::-webkit-scrollbar {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Collapse                                                            */
+/* ------------------------------------------------------------------ */
+
+.collapse-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms cubic-bezier(0.22, 0.72, 0.2, 1);
+}
+
+.collapse-grid.is-open {
+  grid-template-rows: 1fr;
+}
+
+.collapse-grid > div {
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------------------ */
+/* Animations                                                          */
+/* ------------------------------------------------------------------ */
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes thinking {
+  0%,
+  70%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  35% {
+    opacity: 1;
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes soft-pulse {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.animate-rise {
+  animation: rise 260ms cubic-bezier(0.22, 0.72, 0.2, 1) both;
+}
+
+.animate-dock {
+  animation: dock-in 240ms cubic-bezier(0.22, 0.72, 0.2, 1) both;
+}
+
+.animate-menu-in {
+  animation: menu-in 140ms cubic-bezier(0.22, 0.72, 0.2, 1) both;
+  transform-origin: bottom;
+}
+
+.working-pulse {
+  animation: soft-pulse 1.5s ease-in-out infinite;
+}
+
+.thinking-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: 2px;
+  color: currentColor;
+}
+
+.thinking-dots i {
+  width: 2.5px;
+  height: 2.5px;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0.35;
+  animation: thinking 1.15s ease-in-out infinite;
+}
+
+.thinking-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.thinking-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.edit-progress {
+  height: 2px;
+  background: var(--muted);
+  overflow: hidden;
+}
+
+.edit-progress span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklch, var(--foreground) 55%, transparent),
+    transparent
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.25s linear infinite;
+}
+
+.skeleton-line {
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--muted) 80%, transparent) 25%,
+    color-mix(in oklch, var(--foreground) 9%, var(--muted)) 37%,
+    color-mix(in oklch, var(--muted) 80%, transparent) 63%
+  );
+  background-size: 400% 100%;
+  animation: shimmer 1.4s ease infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Preferences: density and motion                                     */
+/* ------------------------------------------------------------------ */
+
+html[data-density='compact'] {
+  font-size: 14px;
+}
+
+html[data-motion='reduced'] *,
+html[data-motion='reduced'] *::before,
+html[data-motion='reduced'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-motion='reduced'] .thinking-dots i {
+  animation: none !important;
+  opacity: 0.6;
+}
+
+/* Power saver: only the conversation and the prompt remain. */
+.power-saver .chat-grid {
+  display: none;
+}
+
+.power-saver .scroll-fade {
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+
+.power-saver .activity-group {
+  padding-inline: 0.25rem;
+}

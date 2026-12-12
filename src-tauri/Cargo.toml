@@ -1,0 +1,87 @@
+[package]
+name = "qirtas"
+version = "0.1.0"
+edition = "2024"
+description = "Qirtas — a local-first AI coding agent for the desktop"
+authors = ["Qirtas contributors"]
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "qirtas_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+cersei = { version = "0.2.6", default-features = false }
+# Direct handle on the vendored agent crate: `cersei` only re-exports the
+# builder types, and the runtime needs `rewind_last_turn` before a retry so the
+# model does not receive the same prompt twice. `[patch]` below points this at
+# `vendor/cersei-agent`.
+cersei-agent = "0.2.6"
+# Real graph memory. `cersei` pulls `cersei-memory` with no features, so this
+# direct dependency turns on the Grafeo backend for both copies (Cargo unifies
+# features per crate version). The `.grafeo` single-file format needs `lpg`.
+cersei-memory = { version = "0.2.6", features = ["graph"] }
+grafeo = { version = "0.5", default-features = false, features = [
+  "gql",
+  "grafeo-file",
+  "wal",
+  "lpg",
+] }
+portable-pty = "0.9"
+keyring = "4"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "process"] }
+anyhow = "1.0.104"
+# Used to detect `pwsh` on macOS/Linux before spawning it.
+which = "7"
+# Direct dependency for provider probes; the HTTP stack is already in the tree.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+# cersei-provider 0.2.6 only emits `ThinkingDelta` for Anthropic, so Gemini and
+# OpenAI-compatible models reason invisibly. The vendored copy adds the two
+# missing parsers (Gemini `thought` parts and OpenAI `reasoning_content`) and a
+# builder hook for the custom request headers saved in provider settings.
+#
+# cersei-mcp 0.2.6 discards the server's stderr, so a broken bridge only shows a
+# bare 30s timeout. The vendored copy keeps the stderr tail and fails pending
+# requests as soon as the process exits.
+[patch.crates-io]
+cersei-provider = { path = "vendor/cersei-provider" }
+cersei-mcp = { path = "vendor/cersei-mcp" }
+# cersei-agent 0.2.6 injects benchmark nudges into normal sessions and caps a
+# tool result at 80+80 lines. The vendored copy keeps those behaviours behind
+# benchmark mode and raises the per-result cap. See `vendor/cersei-agent`.
+cersei-agent = { path = "vendor/cersei-agent" }
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = "fat"
+opt-level = "s"
+panic = "abort"
+strip = "symbols"
+debug = false
+incremental = false
+
+# Dependencies are the hot path in dev too; optimising only them keeps debug
+# rebuilds of app code fast while the runtime stays responsive.
+[profile.dev.package."*"]
+opt-level = 2
+
+# Build scripts and procedural macros run on the host, where speed matters more
+# than the resulting artifact size.
+[profile.release.build-override]
+opt-level = 3

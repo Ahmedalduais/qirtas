@@ -1,0 +1,95 @@
+<p align="center">
+  <img src="branding/qirtas-lockup.jpg" width="340" alt="Qirtas" />
+</p>
+
+<h1 align="center">Qirtas</h1>
+
+<p align="center">
+  A local-first AI coding agent for the desktop. Bring your own key, keep your
+  code and conversations on your machine.
+</p>
+
+Qirtas runs a coding agent next to your workspace: it reads and edits files,
+runs commands, calls MCP tools, loads skills, and remembers what matters between
+sessions. The whole app is a Tauri 2 shell around a React 19 UI and the Cersei
+agent SDK in Rust.
+
+## Features
+
+- **Multiple agents in parallel** — split the window into panes and give each one
+  its own provider, model and instructions.
+- **Any provider** — Google Gemini, OpenAI-compatible endpoints (Grok, OpenKilo,
+  local servers), Ollama, or a custom base URL with custom headers.
+- **MCP servers** — add local `stdio` servers or remote SSE/HTTP endpoints; their
+  tools appear on the next turn.
+- **Skills** — Claude-style `SKILL.md` folders from the workspace, `~/.claude`,
+  `.agents/skills` and custom roots.
+- **Memory** — graph, flat files, or the `CLAUDE.md` layer set; per-agent control,
+  and a full `off` switch.
+- **Built-in terminal and editor** — real PTY panes, file tree, diffs and checkpoints.
+- **Plan mode** — a read-only pass before any edit, enforced in Rust, not just in
+  the prompt.
+- **Attachments** — images and PDFs are sent to the model as content blocks; text
+  files are folded into the prompt.
+
+## Requirements
+
+- Node.js 20+ and pnpm
+- Rust (stable) with the MSVC toolchain
+- WebView2 (bundled with current Windows releases)
+
+## Development
+
+```bash
+pnpm install
+pnpm tauri dev
+```
+
+`pnpm dev` starts the Vite server alone; Tauri injects the native APIs.
+
+## Checks
+
+```bash
+pnpm build                          # TypeScript + production frontend build
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+```
+
+The two live probes (Kilo model catalogue and a real ConPTY round-trip) are
+opt-in because they need network access or an interactive desktop session:
+
+```bash
+# Windows PowerShell
+$env:CERSEI_LIVE_TESTS = "1"
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+```
+
+## Production build
+
+```bash
+pnpm tauri build
+```
+
+The release profile uses fat LTO, one codegen unit, size-oriented optimisation,
+symbol stripping and `panic = "abort"`. The shell is split so settings, file
+preview, logs, the session browser and xterm only load when first opened.
+
+Build output:
+
+- Windows executable: `src-tauri/target/release/qirtas.exe`
+- NSIS installer: `src-tauri/target/release/bundle/nsis/`
+
+## Layout
+
+- `src/` — React UI (chat, panes, settings, terminal)
+- `src-tauri/src/` — Rust backend (agent runtime, MCP store, files, sessions,
+  terminal, providers)
+- `src-tauri/vendor/` — patched `cersei-provider`, `cersei-mcp` and
+  `cersei-agent` crates
+- `branding/` — the app mark and lockup; `pnpm tauri icon branding/qirtas-mark.png`
+  regenerates every platform icon
+
+## License
+
+MIT — see [LICENSE](LICENSE). Third-party notices are in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
