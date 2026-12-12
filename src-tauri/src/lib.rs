@@ -14,7 +14,7 @@ mod skills;
 mod system_prompt;
 mod terminal;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use tauri::Manager;
 use terminal::TerminalState;
@@ -25,6 +25,7 @@ use agent_runtime::AgentRuntime;
 // first public release. Tauri keys the data folder by identifier, so an existing
 // install would otherwise look empty after the rename.
 const LEGACY_IDENTIFIER: &str = "com.tc.my-agent";
+const CURRENT_IDENTIFIER: &str = "app.qirtas.desktop";
 
 /// Copies the pre-rename data folder once, without overwriting anything newer.
 fn migrate_legacy_data(app: &tauri::AppHandle) {
@@ -60,8 +61,58 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// WebView2 keeps localStorage — providers, workspaces, every preference — in
+/// `%LOCALAPPDATA%\<identifier>\EBWebView`, which is not part of the roaming
+/// folder [`migrate_legacy_data`] copies.
+fn migrate_webview_profile(local: &Path) {
+    let source = local.join(LEGACY_IDENTIFIER);
+    let current = local.join(CURRENT_IDENTIFIER);
+    let marker = current.join("legacy-webview-migrated");
+    if marker.exists() || source == current || !source.is_dir() {
+        return;
+    }
+
+    let storage = Path::new("EBWebView").join("Default").join("Local Storage");
+    let from = source.join(&storage);
+    let to = current.join(&storage);
+    // The new identifier may have been launched once already, which leaves a
+    // blank LevelDB behind. Only replace a profile that holds no settings.
+    if !storage_has_settings(&to) && storage_has_settings(&from) {
+        let _ = std::fs::remove_dir_all(&to);
+        let _ = copy_tree(&from, &to);
+    }
+
+    let _ = std::fs::create_dir_all(&current);
+    let _ = std::fs::write(marker, "1");
+}
+
+/// Local Storage is a LevelDB; its keys live in the log and table files as plain
+/// text, so the settings prefix is enough to tell a used profile from a blank one.
+fn storage_has_settings(dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        entry.file_type().map(|kind| kind.is_file()).unwrap_or(false)
+            && std::fs::read(entry.path())
+                .map(|bytes| bytes.windows(7).any(|window| window == b"cersei-"))
+                .unwrap_or(false)
+    })
+}
+
+#[cfg(target_os = "windows")]
+fn migrate_legacy_webview_profile() {
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+        migrate_webview_profile(&local);
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Runs before the window exists so the WebView2 profile is not locked yet.
+    #[cfg(target_os = "windows")]
+    migrate_legacy_webview_profile();
+
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -144,7 +195,9 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::copy_tree;
+    use super::{
+        copy_tree, migrate_webview_profile, CURRENT_IDENTIFIER, LEGACY_IDENTIFIER,
+    };
 
     #[test]
     fn copies_nested_folders_without_overwriting() {
@@ -169,6 +222,48 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(to.join("agents.json")).unwrap(),
             "new"
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn copies_webview_local_storage_but_never_overwrites_it() {
+        let root = std::env::temp_dir().join(format!("qirtas-webview-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+
+        let old = root
+            .join(LEGACY_IDENTIFIER)
+            .join("EBWebView")
+            .join("Default")
+            .join("Local Storage");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("000001.log"), "cersei-providers").unwrap();
+
+        // A first launch under the new identifier only left a blank profile.
+        let new = root
+            .join(CURRENT_IDENTIFIER)
+            .join("EBWebView")
+            .join("Default")
+            .join("Local Storage");
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(new.join("000001.log"), "empty").unwrap();
+
+        migrate_webview_profile(&root);
+
+        assert_eq!(
+            std::fs::read_to_string(new.join("000001.log")).unwrap(),
+            "cersei-providers"
+        );
+
+        // A profile that already has settings is newer: leave it alone.
+        std::fs::write(new.join("000001.log"), "cersei-providers-newer").unwrap();
+        std::fs::remove_file(root.join(CURRENT_IDENTIFIER).join("legacy-webview-migrated"))
+            .unwrap();
+        migrate_webview_profile(&root);
+        assert_eq!(
+            std::fs::read_to_string(new.join("000001.log")).unwrap(),
+            "cersei-providers-newer"
         );
 
         let _ = std::fs::remove_dir_all(&root);
