@@ -80,20 +80,3 @@ jobs:
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
-
-  checksums:
-    name: Checksums
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/github-script@v7
-        with:
-          script: |
-            const tag = context.ref.replace("refs/tags/", "");
-            const release = await github.rest.repos.getReleaseByTag({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              tag,
-            });
-            core.info(`Release ${release.data.name} has ${release.data.assets.length} assets.`);
-            core.info("Run `sha256sum *` locally, or download the assets to verify.");
