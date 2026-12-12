@@ -184,8 +184,8 @@ impl Walk {
             }
         }
 
-        folders.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
-        files.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
+        folders.sort_by_key(|node| node.name.to_lowercase());
+        files.sort_by_key(|node| node.name.to_lowercase());
         folders.extend(files);
         folders
     }

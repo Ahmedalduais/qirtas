@@ -793,10 +793,7 @@ impl Provider for IdleTimeoutProvider {
                     Err(_) => {
                         let _ = tx
                             .send(StreamEvent::Error {
-                                message: format!(
-                                    "provider stream stalled for {}s",
-                                    idle.as_secs()
-                                ),
+                                message: format!("provider stream stalled for {}s", idle.as_secs()),
                             })
                             .await;
                         break;
@@ -2399,205 +2396,206 @@ pub async fn agent_start(
                 true,
             ),
             None => {
-            let config = &request.config;
-            let provider = build_provider(&request.provider)?;
-            let model_id = agent_model(&request.provider.kind, &request.provider.model);
+                let config = &request.config;
+                let provider = build_provider(&request.provider)?;
+                let model_id = agent_model(&request.provider.kind, &request.provider.model);
 
-            let workspace = request
-                .workspace_path
-                .as_deref()
-                .map(str::trim)
-                .filter(|path| !path.is_empty())
-                .map(std::path::Path::new);
+                let workspace = request
+                    .workspace_path
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|path| !path.is_empty())
+                    .map(std::path::Path::new);
 
-            let policy = build_policy(
-                &config.permission_policy,
-                &sink,
-                Arc::clone(&state.pending),
-                state.allowed_for(&session_id),
-            );
-
-            // Bundled cersei docs are discovered like any other skill, so the
-            // prompt never carries them. The Skill tool loads one on demand.
-            let mut skill_roots = config.skill_roots.clone();
-            // The settings list also scans `<workspace>/skills`; give the
-            // runtime the same root so a skill shown there is loadable.
-            if let Some(root) = workspace {
-                let custom = root.join("skills").display().to_string();
-                if !skill_roots.iter().any(|entry| entry == &custom) {
-                    skill_roots.push(custom);
-                }
-            }
-            if let Ok(root) = crate::skills::builtin_skills_root(&app) {
-                let root = root.display().to_string();
-                if !skill_roots.iter().any(|entry| entry == &root) {
-                    skill_roots.push(root);
-                }
-            }
-
-            let tool_ids = expand_tool_ids(&config.tools);
-            let mut tools = build_tools(
-                &tool_ids,
-                workspace,
-                &skill_roots,
-                &config.disabled_skills,
-                &config.allowed_skills,
-                config.skills_mode != crate::agents::SCOPE_SELECTED,
-            );
-            // Snapshot every file a mutating tool is about to touch, so the
-            // user can review and rewind the turn from the Changes panel.
-            if let Some(root) = workspace {
-                tools = crate::checkpoints::wrap(tools, &session_id, root);
-            }
-            // Plan mode is enforced here: cersei's flag alone changes nothing.
-            tools = crate::plan::wrap(tools, &session_id);
-            if tool_ids.iter().any(|tool| tool == "proposeProfile") {
-                tools.push(Box::new(crate::agents::ProposeProfileTool::new(
-                    app.clone(),
-                    sink.clone(),
-                )));
-            }
-            if tool_ids.iter().any(|tool| tool == "mcpAuthor") {
-                tools.push(Box::new(crate::mcp::McpAddServerTool::new(app.clone())));
-                tools.push(Box::new(crate::mcp::McpListServersTool::new(app.clone())));
-                tools.push(Box::new(crate::mcp::McpRemoveServerTool::new(app.clone())));
-                tools.push(Box::new(crate::mcp::McpTestServerTool::new(app.clone())));
-            }
-            if tool_ids.iter().any(|tool| tool == "askUser") {
-                tools.push(Box::new(AskUserTool {
-                    sink: sink.clone(),
-                    pending: Arc::clone(&state.answers),
-                }));
-            }
-
-            // The Rust store is authoritative. On first run it does not exist
-            // yet, so adopt the frontend list once; after that, removing a
-            // server anywhere stays removed.
-            let mut mcp_servers = crate::mcp::load_enabled_servers(&app);
-            if !crate::mcp::store_exists(&app) {
-                for server in &config.mcp_servers {
-                    let _ = crate::mcp::upsert_server(&app, server.to_record());
-                }
-                mcp_servers = crate::mcp::load_enabled_servers(&app);
-            }
-            // `"selected"` means exactly the listed servers; an empty list is a
-            // deliberate "no MCP" rather than "every server".
-            if config.mcp_mode == crate::agents::SCOPE_SELECTED {
-                mcp_servers.retain(|server| {
-                    config
-                        .allowed_mcp_servers
-                        .iter()
-                        .any(|name| name == &server.name)
-                });
-            }
-            let tools_before_mcp = tools.len();
-            tools.extend(build_mcp_tools(&app, &mcp_servers, &sink).await);
-            // Servers can be enabled but unreachable; the prompt should only
-            // mention MCP when a tool actually made it into the registry.
-            let has_mcp = tools.len() > tools_before_mcp;
-
-            // Help ids written by older builds resolve to the tool they enable,
-            // so the prompt lists a tool only when it is actually registered.
-            let prompt_tools = tool_ids.clone();
-
-            // One shared operating contract for every agent, then the profile's
-            // role text, then the live environment. `cersei-agent` sends this
-            // string verbatim, so nothing else contributes instructions.
-            // Memory recall is graph-first and falls back to the flat files.
-            // Nothing is written here: the completed turn is recorded once the
-            // model returns, so a failed run leaves no half-memory behind.
-            let memory_notes = {
-                let backend = config.memory_backend.as_ref();
-                let kind = crate::memory::MemoryKind::parse(
-                    backend.map(|value| value.kind.as_str()).unwrap_or("full"),
+                let policy = build_policy(
+                    &config.permission_policy,
+                    &sink,
+                    Arc::clone(&state.pending),
+                    state.allowed_for(&session_id),
                 );
-                let path = backend
-                    .map(|value| value.path.as_str())
-                    .filter(|path| !path.trim().is_empty())
-                    .filter(|path| {
-                        matches!(
-                            kind,
-                            crate::memory::MemoryKind::Full | crate::memory::MemoryKind::Graph
-                        ) || !path.to_ascii_lowercase().ends_with(".grafeo")
-                    })
-                    .or_else(|| {
+
+                // Bundled cersei docs are discovered like any other skill, so the
+                // prompt never carries them. The Skill tool loads one on demand.
+                let mut skill_roots = config.skill_roots.clone();
+                // The settings list also scans `<workspace>/skills`; give the
+                // runtime the same root so a skill shown there is loadable.
+                if let Some(root) = workspace {
+                    let custom = root.join("skills").display().to_string();
+                    if !skill_roots.iter().any(|entry| entry == &custom) {
+                        skill_roots.push(custom);
+                    }
+                }
+                if let Ok(root) = crate::skills::builtin_skills_root(&app) {
+                    let root = root.display().to_string();
+                    if !skill_roots.iter().any(|entry| entry == &root) {
+                        skill_roots.push(root);
+                    }
+                }
+
+                let tool_ids = expand_tool_ids(&config.tools);
+                let mut tools = build_tools(
+                    &tool_ids,
+                    workspace,
+                    &skill_roots,
+                    &config.disabled_skills,
+                    &config.allowed_skills,
+                    config.skills_mode != crate::agents::SCOPE_SELECTED,
+                );
+                // Snapshot every file a mutating tool is about to touch, so the
+                // user can review and rewind the turn from the Changes panel.
+                if let Some(root) = workspace {
+                    tools = crate::checkpoints::wrap(tools, &session_id, root);
+                }
+                // Plan mode is enforced here: cersei's flag alone changes nothing.
+                tools = crate::plan::wrap(tools, &session_id);
+                if tool_ids.iter().any(|tool| tool == "proposeProfile") {
+                    tools.push(Box::new(crate::agents::ProposeProfileTool::new(
+                        app.clone(),
+                        sink.clone(),
+                    )));
+                }
+                if tool_ids.iter().any(|tool| tool == "mcpAuthor") {
+                    tools.push(Box::new(crate::mcp::McpAddServerTool::new(app.clone())));
+                    tools.push(Box::new(crate::mcp::McpListServersTool::new(app.clone())));
+                    tools.push(Box::new(crate::mcp::McpRemoveServerTool::new(app.clone())));
+                    tools.push(Box::new(crate::mcp::McpTestServerTool::new(app.clone())));
+                }
+                if tool_ids.iter().any(|tool| tool == "askUser") {
+                    tools.push(Box::new(AskUserTool {
+                        sink: sink.clone(),
+                        pending: Arc::clone(&state.answers),
+                    }));
+                }
+
+                // The Rust store is authoritative. On first run it does not exist
+                // yet, so adopt the frontend list once; after that, removing a
+                // server anywhere stays removed.
+                let mut mcp_servers = crate::mcp::load_enabled_servers(&app);
+                if !crate::mcp::store_exists(&app) {
+                    for server in &config.mcp_servers {
+                        let _ = crate::mcp::upsert_server(&app, server.to_record());
+                    }
+                    mcp_servers = crate::mcp::load_enabled_servers(&app);
+                }
+                // `"selected"` means exactly the listed servers; an empty list is a
+                // deliberate "no MCP" rather than "every server".
+                if config.mcp_mode == crate::agents::SCOPE_SELECTED {
+                    mcp_servers.retain(|server| {
                         config
-                            .graph_memory
-                            .as_ref()
-                            .filter(|graph| graph.enabled)
-                            .map(|graph| graph.path.as_str())
+                            .allowed_mcp_servers
+                            .iter()
+                            .any(|name| name == &server.name)
                     });
-                crate::memory::recall(workspace, kind, path, &request.prompt, 8)
-            };
-            let system_prompt = crate::system_prompt::build(&crate::system_prompt::PromptContext {
-                profile_prompt: &config.system_prompt,
-                prompt_mode: &config.prompt_mode,
-                workspace,
-                tool_ids: &prompt_tools,
-                language: config.language.as_deref(),
-                auto_compact: config.auto_compact,
-                has_mcp,
-                memory_layers: &config.memory_layers,
-                memory_notes: &memory_notes,
-            });
+                }
+                let tools_before_mcp = tools.len();
+                tools.extend(build_mcp_tools(&app, &mcp_servers, &sink).await);
+                // Servers can be enabled but unreachable; the prompt should only
+                // mention MCP when a tool actually made it into the registry.
+                let has_mcp = tools.len() > tools_before_mcp;
 
-            let mut builder = Agent::builder()
-                .provider_boxed(provider)
-                .model(model_id.clone())
-                .tools(tools)
-                .system_prompt(system_prompt)
-                // The builder takes a policy by value; ArcPolicy forwards to the
-                // chosen strategy (or to the permission bridge).
-                .permission_policy(ArcPolicy(policy))
-                // 0 is the "unlimited" sentinel from the profile; the runner
-                // still needs a concrete u32 ceiling, so use its maximum.
-                .max_turns(if config.max_turns == 0 {
-                    u32::MAX
-                } else {
-                    config.max_turns
-                })
-                .max_tokens(config.max_tokens.max(256))
-                // Keep a full working set of tool results. The upstream 50k
-                // default rewrote older reads to "[truncated]" in a normal
-                // multi-file session; auto-compact still guards the context.
-                .tool_result_budget(240_000)
-                .auto_compact(config.auto_compact)
-                .compact_threshold(config.compact_threshold.clamp(0.4, 0.98))
-                .session_id(session_id.clone());
+                // Help ids written by older builds resolve to the tool they enable,
+                // so the prompt lists a tool only when it is actually registered.
+                let prompt_tools = tool_ids.clone();
 
-            if !previous_messages.is_empty() {
-                builder = builder.with_messages(previous_messages);
+                // One shared operating contract for every agent, then the profile's
+                // role text, then the live environment. `cersei-agent` sends this
+                // string verbatim, so nothing else contributes instructions.
+                // Memory recall is graph-first and falls back to the flat files.
+                // Nothing is written here: the completed turn is recorded once the
+                // model returns, so a failed run leaves no half-memory behind.
+                let memory_notes = {
+                    let backend = config.memory_backend.as_ref();
+                    let kind = crate::memory::MemoryKind::parse(
+                        backend.map(|value| value.kind.as_str()).unwrap_or("full"),
+                    );
+                    let path = backend
+                        .map(|value| value.path.as_str())
+                        .filter(|path| !path.trim().is_empty())
+                        .filter(|path| {
+                            matches!(
+                                kind,
+                                crate::memory::MemoryKind::Full | crate::memory::MemoryKind::Graph
+                            ) || !path.to_ascii_lowercase().ends_with(".grafeo")
+                        })
+                        .or_else(|| {
+                            config
+                                .graph_memory
+                                .as_ref()
+                                .filter(|graph| graph.enabled)
+                                .map(|graph| graph.path.as_str())
+                        });
+                    crate::memory::recall(workspace, kind, path, &request.prompt, 8)
+                };
+                let system_prompt =
+                    crate::system_prompt::build(&crate::system_prompt::PromptContext {
+                        profile_prompt: &config.system_prompt,
+                        prompt_mode: &config.prompt_mode,
+                        workspace,
+                        tool_ids: &prompt_tools,
+                        language: config.language.as_deref(),
+                        auto_compact: config.auto_compact,
+                        has_mcp,
+                        memory_layers: &config.memory_layers,
+                        memory_notes: &memory_notes,
+                    });
+
+                let mut builder = Agent::builder()
+                    .provider_boxed(provider)
+                    .model(model_id.clone())
+                    .tools(tools)
+                    .system_prompt(system_prompt)
+                    // The builder takes a policy by value; ArcPolicy forwards to the
+                    // chosen strategy (or to the permission bridge).
+                    .permission_policy(ArcPolicy(policy))
+                    // 0 is the "unlimited" sentinel from the profile; the runner
+                    // still needs a concrete u32 ceiling, so use its maximum.
+                    .max_turns(if config.max_turns == 0 {
+                        u32::MAX
+                    } else {
+                        config.max_turns
+                    })
+                    .max_tokens(config.max_tokens.max(256))
+                    // Keep a full working set of tool results. The upstream 50k
+                    // default rewrote older reads to "[truncated]" in a normal
+                    // multi-file session; auto-compact still guards the context.
+                    .tool_result_budget(240_000)
+                    .auto_compact(config.auto_compact)
+                    .compact_threshold(config.compact_threshold.clamp(0.4, 0.98))
+                    .session_id(session_id.clone());
+
+                if !previous_messages.is_empty() {
+                    builder = builder.with_messages(previous_messages);
+                }
+
+                if let Some(temperature) = config.temperature {
+                    builder = builder.temperature(temperature.clamp(0.0, 2.0));
+                }
+                // Always forward the budget, including 0 ("thinking off"). The
+                // providers translate zero into their own off switch; dropping it
+                // would leave Gemini and reasoning models thinking by default.
+                if let Some(budget) = config.thinking_budget {
+                    builder = builder.thinking_budget(budget.min(64_000));
+                }
+
+                if let Some(path) = workspace {
+                    builder = builder.working_dir(path);
+                }
+
+                let agent = Arc::new(builder.build().map_err(|error| error.to_string())?);
+
+                (
+                    agent,
+                    request.provider.kind.clone(),
+                    model_id,
+                    Arc::new(AtomicBool::new(false)),
+                    Arc::new(AtomicBool::new(false)),
+                    Arc::new(Mutex::new(VecDeque::new())),
+                    Arc::new(AtomicBool::new(false)),
+                    Arc::new(Mutex::new(())),
+                    false,
+                )
             }
-
-            if let Some(temperature) = config.temperature {
-                builder = builder.temperature(temperature.clamp(0.0, 2.0));
-            }
-            // Always forward the budget, including 0 ("thinking off"). The
-            // providers translate zero into their own off switch; dropping it
-            // would leave Gemini and reasoning models thinking by default.
-            if let Some(budget) = config.thinking_budget {
-                builder = builder.thinking_budget(budget.min(64_000));
-            }
-
-            if let Some(path) = workspace {
-                builder = builder.working_dir(path);
-            }
-
-            let agent = Arc::new(builder.build().map_err(|error| error.to_string())?);
-
-            (
-                agent,
-                request.provider.kind.clone(),
-                model_id,
-                Arc::new(AtomicBool::new(false)),
-                Arc::new(AtomicBool::new(false)),
-                Arc::new(Mutex::new(VecDeque::new())),
-                Arc::new(AtomicBool::new(false)),
-                Arc::new(Mutex::new(())),
-                false,
-            )
-        }
-    };
+        };
 
     if rebuilding {
         // A rebuilt agent has no live permission waiters; drop leftovers so a
@@ -2669,8 +2667,10 @@ pub async fn agent_start(
             // directory. Ignoring it lets flat/custom fall back to the
             // standard memory folder instead of creating a folder named
             // `memory.grafeo`.
-            matches!(memory_kind, crate::memory::MemoryKind::Full | crate::memory::MemoryKind::Graph)
-                || !path.to_ascii_lowercase().ends_with(".grafeo")
+            matches!(
+                memory_kind,
+                crate::memory::MemoryKind::Full | crate::memory::MemoryKind::Graph
+            ) || !path.to_ascii_lowercase().ends_with(".grafeo")
         })
         .or_else(|| {
             request
@@ -2686,8 +2686,7 @@ pub async fn agent_start(
     let checkpoint_root = state.checkpoints_dir();
 
     tauri::async_runtime::spawn(async move {
-        let (attachment_notes, attachment_blocks) =
-            prepare_attachments(&request.attachments);
+        let (attachment_notes, attachment_blocks) = prepare_attachments(&request.attachments);
         let mut prompt = if attachment_notes.is_empty() {
             request.prompt
         } else {
@@ -3367,7 +3366,8 @@ mod tests {
     }
 
     #[test]
-    fn labels_are_stable_for_the_wire_contract() {        assert_eq!(stop_reason_label(&StopReason::EndTurn), "end_turn");
+    fn labels_are_stable_for_the_wire_contract() {
+        assert_eq!(stop_reason_label(&StopReason::EndTurn), "end_turn");
         assert_eq!(stop_reason_label(&StopReason::MaxTokens), "max_tokens");
         assert_eq!(
             permission_label(cersei::tools::PermissionLevel::Write),

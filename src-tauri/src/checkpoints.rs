@@ -323,7 +323,7 @@ pub fn list(root: &Path, session_id: &str) -> Vec<CheckpointTurn> {
         .filter(|turn| !turn.files.is_empty())
         .collect();
 
-    turns.sort_by(|left, right| right.created_at.cmp(&left.created_at));
+    turns.sort_by_key(|turn| std::cmp::Reverse(turn.created_at));
     turns
 }
 

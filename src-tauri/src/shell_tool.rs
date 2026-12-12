@@ -17,7 +17,7 @@ use std::process::Stdio;
 use cersei::prelude::async_trait;
 use cersei::tools::{PermissionLevel, Tool, ToolCategory, ToolContext, ToolResult};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub struct PowerShellTool;
 

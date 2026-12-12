@@ -93,7 +93,10 @@ fn storage_has_settings(dir: &Path) -> bool {
         return false;
     };
     entries.flatten().any(|entry| {
-        entry.file_type().map(|kind| kind.is_file()).unwrap_or(false)
+        entry
+            .file_type()
+            .map(|kind| kind.is_file())
+            .unwrap_or(false)
             && std::fs::read(entry.path())
                 .map(|bytes| bytes.windows(7).any(|window| window == b"cersei-"))
                 .unwrap_or(false)
@@ -195,9 +198,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        copy_tree, migrate_webview_profile, CURRENT_IDENTIFIER, LEGACY_IDENTIFIER,
-    };
+    use super::{CURRENT_IDENTIFIER, LEGACY_IDENTIFIER, copy_tree, migrate_webview_profile};
 
     #[test]
     fn copies_nested_folders_without_overwriting() {
@@ -258,8 +259,11 @@ mod tests {
 
         // A profile that already has settings is newer: leave it alone.
         std::fs::write(new.join("000001.log"), "cersei-providers-newer").unwrap();
-        std::fs::remove_file(root.join(CURRENT_IDENTIFIER).join("legacy-webview-migrated"))
-            .unwrap();
+        std::fs::remove_file(
+            root.join(CURRENT_IDENTIFIER)
+                .join("legacy-webview-migrated"),
+        )
+        .unwrap();
         migrate_webview_profile(&root);
         assert_eq!(
             std::fs::read_to_string(new.join("000001.log")).unwrap(),

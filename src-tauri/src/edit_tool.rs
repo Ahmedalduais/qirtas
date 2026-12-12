@@ -77,21 +77,21 @@ impl Tool for TolerantEditTool {
             original_old.clone(),
             original_new.clone().unwrap_or_default(),
         ));
-        if let Some(cleaned) = clean_old_string(&original_old) {
-            if cleaned != original_old {
-                variants.push((cleaned, original_new.clone().unwrap_or_default()));
-            }
+        if let Some(cleaned) = clean_old_string(&original_old)
+            && cleaned != original_old
+        {
+            variants.push((cleaned, original_new.clone().unwrap_or_default()));
         }
-        if let Some(unescaped) = unescape_literals(&original_old) {
-            if unescaped != original_old {
-                variants.push((
-                    unescaped,
-                    original_new
-                        .as_deref()
-                        .and_then(unescape_literals)
-                        .unwrap_or_else(|| original_new.clone().unwrap_or_default()),
-                ));
-            }
+        if let Some(unescaped) = unescape_literals(&original_old)
+            && unescaped != original_old
+        {
+            variants.push((
+                unescaped,
+                original_new
+                    .as_deref()
+                    .and_then(unescape_literals)
+                    .unwrap_or_else(|| original_new.clone().unwrap_or_default()),
+            ));
         }
 
         let mut last_error: Option<ToolResult> = None;
@@ -466,7 +466,9 @@ mod tests {
 
         assert!(!result.is_error, "unexpected error: {}", result.content);
         assert!(
-            std::fs::read_to_string(&path).unwrap().contains("let x = 2;"),
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("let x = 2;"),
             "the edit was not applied"
         );
     }

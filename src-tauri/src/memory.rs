@@ -185,9 +185,7 @@ impl MemoryStore {
         };
         let mut graph = None;
         if let Some(path) = graph_path {
-            let prepared = path
-                .parent()
-                .map_or(Ok(()), |parent| std::fs::create_dir_all(parent));
+            let prepared = path.parent().map_or(Ok(()), std::fs::create_dir_all);
             match prepared {
                 Ok(()) => match MemoryManager::new(root).with_graph(&path) {
                     Ok(with_graph) => graph = Some(with_graph),
@@ -302,7 +300,7 @@ impl MemoryStore {
                 candidate.memory_type,
                 candidate.confidence,
             ) {
-                let _ = self.manager.tag_memory(&id, &candidate.topic);
+                self.manager.tag_memory(&id, &candidate.topic);
             }
             if writes_flat {
                 self.write_flat(&candidate)?;
@@ -507,10 +505,12 @@ fn type_name(memory_type: MemoryType) -> &'static str {
 }
 
 fn unquote(value: &str) -> String {
-    if value.len() >= 2 && value.starts_with('"') && value.ends_with('"') {
-        if let Ok(text) = serde_json::from_str::<String>(value) {
-            return text;
-        }
+    if value.len() >= 2
+        && value.starts_with('"')
+        && value.ends_with('"')
+        && let Ok(text) = serde_json::from_str::<String>(value)
+    {
+        return text;
     }
     value.to_string()
 }
@@ -580,10 +580,8 @@ fn slugify(value: &str) -> String {
             for lower in ch.to_lowercase() {
                 slug.push(lower);
             }
-        } else if ch.is_whitespace() || ch == '-' || ch == '_' {
-            if !slug.ends_with('-') {
-                slug.push('-');
-            }
+        } else if (ch.is_whitespace() || ch == '-' || ch == '_') && !slug.ends_with('-') {
+            slug.push('-');
         }
         if slug.chars().count() >= 48 {
             break;

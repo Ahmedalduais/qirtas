@@ -341,7 +341,7 @@ mod tests {
                 base_url: url.into(),
                 api_key: "k".into(),
                 model: String::new(),
-            headers: Vec::new(),
+                headers: Vec::new(),
             };
             assert!(!is_kilo_endpoint(&other), "{url} must not be filtered");
         }
