@@ -36,6 +36,21 @@ agent SDK in Rust.
        alt="Qirtas in action: a chat turn with a file diff and tasks, the command palette, providers, agent profiles and MCP servers" />
 </p>
 
+## Install
+
+Download the latest installer from the
+[Releases page](https://github.com/Ahmedalduais/qirtas/releases/latest):
+
+- **Windows** — `Qirtas_*_x64-setup.exe`. The build is unsigned, so SmartScreen
+  may ask you to confirm the publisher.
+- **macOS (Apple silicon)** — `Qirtas_*_aarch64.dmg`. Right-click the app and
+  choose **Open** the first time because it is not notarised.
+- **Linux** — `Qirtas_*_amd64.AppImage` (`chmod +x` then run) or
+  `Qirtas_*_amd64.deb` (`sudo apt install ./Qirtas_*_amd64.deb`).
+
+Then open **Settings → Providers** and add a key, or point Qirtas at a local
+Ollama server.
+
 ## Features
 
 - **Multiple agents in parallel** — split the window into panes and give each one
