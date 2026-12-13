@@ -60,9 +60,6 @@ importers:
       '@tauri-apps/cli':
         specifier: ^2.12.4
         version: 2.12.4
-      '@tauri-apps/cli-win32-x64-msvc':
-        specifier: 2.12.4
-        version: 2.12.4
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6
@@ -81,6 +78,10 @@ importers:
       vite:
         specifier: ^8.0.16
         version: 8.3.8(@types/node@26.6.6)(jiti@2.7.0)
+    optionalDependencies:
+      '@tauri-apps/cli-win32-x64-msvc':
+        specifier: 2.12.4
+        version: 2.12.4
 
 packages:
 
@@ -2106,7 +2107,8 @@ snapshots:
   '@tauri-apps/cli-win32-ia32-msvc@2.12.4':
     optional: true
 
-  '@tauri-apps/cli-win32-x64-msvc@2.12.4': {}
+  '@tauri-apps/cli-win32-x64-msvc@2.12.4':
+    optional: true
 
   '@tauri-apps/cli@2.12.4':
     optionalDependencies:
