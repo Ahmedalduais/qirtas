@@ -31,13 +31,43 @@ agent SDK in Rust.
   tools appear on the next turn.
 - **Skills** — Claude-style `SKILL.md` folders from the workspace, `~/.claude`,
   `.agents/skills` and custom roots.
-- **Memory** — graph, flat files, or the `CLAUDE.md` layer set; per-agent control,
-  and a full `off` switch.
+- **Memory you control** — graph memory in one `.grafeo` file, flat `MEMORY.md`
+  notes, or the `CLAUDE.md` hierarchy. Choose the backend and which layers an
+  agent may use, or turn memory off for that agent.
+- **Prompt composition** — each agent decides whether its instructions merge with
+  the shared base, append to it, or replace it, and which tools, MCP servers,
+  skills and limits it may use.
+- **Checkpoints** — every turn that writes files keeps a pre-edit snapshot, so you
+  can inspect a turn or put the files back.
+- **Sessions and backups** — browse and rename past sessions, export them all as
+  Markdown, and back up or restore every setting in one click.
 - **Built-in terminal and editor** — real PTY panes, file tree, diffs and checkpoints.
 - **Plan mode** — a read-only pass before any edit, enforced in Rust, not just in
   the prompt.
 - **Attachments** — images and PDFs are sent to the model as content blocks; text
   files are folded into the prompt.
+
+## Where your data lives
+
+Qirtas is local-first. Nothing leaves the machine except the requests you send to
+the provider you configured and the MCP servers you enable.
+
+| What | Where |
+| --- | --- |
+| Layout, workspaces, drafts, preferences, provider settings | WebView local storage — on Windows `%LOCALAPPDATA%\app.qirtas.desktop\EBWebView\Default\Local Storage`, on macOS/Linux the WebView data directory for `app.qirtas.desktop` |
+| API keys, when **Store key in the OS credential manager** is on | Windows Credential Manager, macOS Keychain, or the Linux Secret Service, service `cersei-desktop` |
+| Session transcripts (JSONL) | `%APPDATA%\app.qirtas.desktop\sessions\` |
+| Checkpoints (pre-edit snapshots) | `%APPDATA%\app.qirtas.desktop\checkpoints\<session>\<turn>\` |
+| Agent profiles | `%APPDATA%\app.qirtas.desktop\agents\<id>.json` |
+| MCP servers and their tool cache | `%APPDATA%\app.qirtas.desktop\mcp\servers.json` and `cache.json` |
+| Agent memory (graph backend) | `<workspace>/.qirtas/memory.grafeo` |
+| Flat memory | the folder shown in Settings → Agents → Memory |
+
+On macOS and Linux, replace the `%APPDATA%\app.qirtas.desktop` prefix with
+`~/Library/Application Support/app.qirtas.desktop` or
+`~/.local/share/app.qirtas.desktop`. The credential service keeps its original
+name so keys stored by earlier builds survive upgrades. Settings → Data can back
+up the whole lot, export every session as Markdown, or delete it.
 
 ## Requirements
 

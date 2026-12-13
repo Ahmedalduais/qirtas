@@ -17,13 +17,13 @@ jobs:
         include:
           - label: Windows x64 (NSIS)
             platform: windows-latest
-            args: ""
+            args: "--bundles nsis"
           - label: Linux x64 (deb + AppImage)
             platform: ubuntu-22.04
-            args: ""
+            args: "--bundles deb,appimage"
           - label: macOS arm64 (dmg)
             platform: macos-latest
-            args: "--target aarch64-apple-darwin"
+            args: "--target aarch64-apple-darwin --bundles dmg"
 
     runs-on: ${{ matrix.platform }}
     steps:
