@@ -21,7 +21,7 @@ tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-base64 = "0.22"
+base64 = "0.23"
 cersei = { version = "0.2.6", default-features = false }
 # Direct handle on the vendored agent crate: `cersei` only re-exports the
 # builder types, and the runtime needs `rewind_last_turn` before a retry so the
@@ -32,7 +32,7 @@ cersei-agent = "0.2.6"
 # direct dependency turns on the Grafeo backend for both copies (Cargo unifies
 # features per crate version). The `.grafeo` single-file format needs `lpg`.
 cersei-memory = { version = "0.2.6", features = ["graph"] }
-grafeo = { version = "0.5", default-features = false, features = [
+grafeo = { version = "0.6", default-features = false, features = [
   "gql",
   "grafeo-file",
   "wal",
@@ -43,7 +43,7 @@ keyring = "4"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "process"] }
 anyhow = "1.0.104"
 # Used to detect `pwsh` on macOS/Linux before spawning it.
-which = "7"
+which = "8"
 # Direct dependency for provider probes; the HTTP stack is already in the tree.
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 
