@@ -158,6 +158,23 @@ Build output:
 - `branding/` — the app mark and lockup; `pnpm tauri icon branding/qirtas-mark.png`
   regenerates every platform icon
 
+## Acknowledgements
+
+Qirtas builds on open-source work; links are attribution, not endorsement by
+those projects.
+
+- [Cersei](https://github.com/pacifio/cersei) — the agent runtime, provider
+  clients, MCP client and memory backends
+- [Tauri](https://github.com/tauri-apps/tauri) — the desktop shell
+- [React](https://github.com/facebook/react) and [Vite](https://github.com/vitejs/vite)
+- [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss),
+  [Base UI](https://github.com/mui/base-ui) and
+  [shadcn/ui](https://github.com/shadcn-ui/ui)
+- [Phosphor Icons](https://github.com/phosphor-icons/react)
+- [xterm.js](https://github.com/xtermjs/xterm.js) — terminal panes
+- [Rust](https://github.com/rust-lang/rust) and the crates in
+  `src-tauri/Cargo.lock`
+
 ## License
 
 MIT — see [LICENSE](LICENSE). Third-party notices are in
