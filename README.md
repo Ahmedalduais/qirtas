@@ -31,9 +31,9 @@ agent SDK in Rust.
   tools appear on the next turn.
 - **Skills** — Claude-style `SKILL.md` folders from the workspace, `~/.claude`,
   `.agents/skills` and custom roots.
-- **Memory you control** — graph memory in one `.grafeo` file, flat `MEMORY.md`
-  notes, or the `CLAUDE.md` hierarchy. Choose the backend and which layers an
-  agent may use, or turn memory off for that agent.
+- **Memory you control** — per agent choose `full` (graph + flat notes +
+  `CLAUDE.md`), graph only in one `.grafeo` file, flat `MEMORY.md` notes, a
+  custom directory, or off.
 - **Prompt composition** — each agent decides whether its instructions merge with
   the shared base, append to it, or replace it, and which tools, MCP servers,
   skills and limits it may use.
@@ -61,7 +61,7 @@ the provider you configured and the MCP servers you enable.
 | Agent profiles | `%APPDATA%\app.qirtas.desktop\agents\<id>.json` |
 | MCP servers and their tool cache | `%APPDATA%\app.qirtas.desktop\mcp\servers.json` and `cache.json` |
 | Agent memory (graph backend) | `<workspace>/.qirtas/memory.grafeo` |
-| Flat memory | the folder shown in Settings → Agents → Memory |
+| Flat memory | `~/.claude/projects/<sanitised-workspace-path>/memory/` by default, or the folder chosen in Settings → Agents → Memory |
 
 On macOS and Linux, replace the `%APPDATA%\app.qirtas.desktop` prefix with
 `~/Library/Application Support/app.qirtas.desktop` or
