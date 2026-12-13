@@ -22,7 +22,9 @@ agent SDK in Rust.
 ## Features
 
 - **Multiple agents in parallel** — split the window into panes and give each one
-  its own provider, model and instructions.
+  its own provider, model and instructions; save your own agent profiles too.
+- **Arabic and RTL** — the whole interface flips to right-to-left for Arabic, and
+  the agent answers in Arabic, English, or whichever language you write in.
 - **Any provider** — Google Gemini, OpenAI-compatible endpoints (Grok, OpenKilo,
   local servers), Ollama, or a custom base URL with custom headers.
 - **MCP servers** — add local `stdio` servers or remote SSE/HTTP endpoints; their
