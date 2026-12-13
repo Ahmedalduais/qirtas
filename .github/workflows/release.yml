@@ -75,8 +75,7 @@ jobs:
             | macOS (Apple silicon) | `Qirtas_*_aarch64.dmg` |
             | Linux | `Qirtas_*_amd64.AppImage` / `.deb` |
 
-            Verify the download with the `SHA256SUMS` asset if you want to check
-            the installer was not altered.
+            Every asset is built by GitHub Actions from the tagged commit.
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
