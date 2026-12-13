@@ -150,6 +150,13 @@ export function syncWindowBackground(theme: "dark" | "light") {
     .catch(() => {});
 }
 
+/** Starts a native window move from a custom drag surface. */
+export function startWindowDrag() {
+  void appWindow()
+    ?.startDragging()
+    .catch(() => {});
+}
+
 export function useWindowControls() {
   const [maximized, setMaximized] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);

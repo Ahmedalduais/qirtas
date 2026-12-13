@@ -58,7 +58,10 @@ importers:
         version: 1.4.0
     devDependencies:
       '@tauri-apps/cli':
-        specifier: ^2
+        specifier: ^2.12.4
+        version: 2.12.4
+      '@tauri-apps/cli-win32-x64-msvc':
+        specifier: 2.12.4
         version: 2.12.4
       '@types/node':
         specifier: ^26.6.6
@@ -2103,8 +2106,7 @@ snapshots:
   '@tauri-apps/cli-win32-ia32-msvc@2.12.4':
     optional: true
 
-  '@tauri-apps/cli-win32-x64-msvc@2.12.4':
-    optional: true
+  '@tauri-apps/cli-win32-x64-msvc@2.12.4': {}
 
   '@tauri-apps/cli@2.12.4':
     optionalDependencies:

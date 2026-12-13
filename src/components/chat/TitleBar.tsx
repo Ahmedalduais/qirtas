@@ -72,7 +72,10 @@ export function TitleBar({
       data-tauri-drag-region
       className="relative z-30 flex h-11 shrink-0 select-none items-center gap-1.5 border-b border-border/70 bg-background px-1.5"
     >
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div
+        data-tauri-drag-region
+        className="flex shrink-0 items-center gap-0.5"
+      >
         <button
           type="button"
           onClick={onToggleWorkspaces}
@@ -99,7 +102,11 @@ export function TitleBar({
         </button>
       </div>
 
-      <span className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+      <span
+        data-tauri-drag-region
+        className="h-4 w-px shrink-0 bg-border"
+        aria-hidden="true"
+      />
 
       <TabBar
         embedded
@@ -112,7 +119,10 @@ export function TitleBar({
         onNewTerminal={onNewTerminal}
       />
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div
+        data-tauri-drag-region
+        className="flex shrink-0 items-center gap-1.5"
+      >
         <button
           type="button"
           onClick={onPowerSaver}
@@ -159,7 +169,10 @@ export function TitleBar({
           )}
         </button>
 
-        <div className="ms-0.5 flex items-center gap-0.5 border-s border-border/70 ps-1.5">
+        <div
+          data-tauri-drag-region
+          className="ms-0.5 flex items-center gap-0.5 border-s border-border/70 ps-1.5"
+        >
           <button
             type="button"
             onClick={minimize}

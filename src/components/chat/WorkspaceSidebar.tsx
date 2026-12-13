@@ -11,6 +11,7 @@ import type { Workspace, WorkspaceSession } from "@/lib/workspaces";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { Collapse } from "@/components/ui/collapse";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   ContextMenu,
   type ContextMenuItem,
@@ -48,6 +49,7 @@ export function WorkspaceSidebar({
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [menu, setMenu] = useState<RowMenu | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<Workspace | null>(null);
 
   const openWorkspaceMenu = (
     event: React.MouseEvent,
@@ -74,13 +76,7 @@ export function WorkspaceSidebar({
           danger: true,
           disabled: workspaces.length <= 1,
           onSelect: () => {
-            if (
-              window.confirm(
-                t("sidebar.removeWorkspaceConfirm", { name: workspace.name }),
-              )
-            ) {
-              onRemoveWorkspace(workspace.id);
-            }
+            setPendingRemove(workspace);
           },
         },
       ],
@@ -319,6 +315,22 @@ export function WorkspaceSidebar({
           onClose={() => setMenu(null)}
         />
       ) : null}
+
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        title={t("sidebar.removeWorkspace")}
+        description={
+          pendingRemove
+            ? t("sidebar.removeWorkspaceConfirm", { name: pendingRemove.name })
+            : undefined
+        }
+        confirmLabel={t("common.delete")}
+        onConfirm={() => {
+          if (pendingRemove) onRemoveWorkspace(pendingRemove.id);
+          setPendingRemove(null);
+        }}
+        onClose={() => setPendingRemove(null)}
+      />
     </>
   );
 }

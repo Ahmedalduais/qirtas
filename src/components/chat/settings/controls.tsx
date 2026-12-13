@@ -4,23 +4,63 @@ import { cn } from "@/lib/utils";
 export const inputClass =
   "h-8 w-full rounded-md border border-border bg-card px-2.5 text-[calc(11.5px*var(--font-scale))] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-1 focus:ring-ring/30";
 
+export function SettingsHero({
+  icon,
+  title,
+  description,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border/60 bg-card/60 text-foreground shadow-xs">
+          {icon}
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-[calc(14px*var(--font-scale))] font-semibold leading-5 tracking-tight">
+            {title}
+          </h3>
+          <p className="mt-0.5 max-w-prose text-[calc(11px*var(--font-scale))] leading-5 text-muted-foreground">
+            {description}
+          </p>
+        </div>
+      </div>
+      {children ? (
+        <div className="flex shrink-0 items-center gap-1.5">{children}</div>
+      ) : null}
+    </div>
+  );
+}
+
 export function SettingsSection({
   icon,
   title,
   description,
   children,
   aside,
+  className,
 }: {
   icon: ReactNode;
   title: string;
   description: string;
   children: ReactNode;
   aside?: ReactNode;
+  className?: string;
 }) {
   return (
-    <section className="rounded-lg border border-border/80 bg-background/60 p-3.5">
+    <section
+      className={cn(
+        "flex flex-col rounded-xl border border-border/60 bg-card/25 p-4",
+        className,
+      )}
+    >
       <div className="flex items-start gap-2.5">
-        <span className="mt-px grid size-7 shrink-0 place-items-center rounded-md border border-border/70 bg-card text-muted-foreground">
+        <span className="mt-px grid size-8 shrink-0 place-items-center rounded-lg border border-border/60 bg-background text-muted-foreground">
           {icon}
         </span>
         <div className="min-w-0 flex-1">
@@ -31,7 +71,7 @@ export function SettingsSection({
         </div>
         {aside ? <div className="shrink-0">{aside}</div> : null}
       </div>
-      <div className="mt-3">{children}</div>
+      <div className="mt-3 flex-1">{children}</div>
     </section>
   );
 }

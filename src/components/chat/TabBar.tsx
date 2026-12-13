@@ -10,6 +10,7 @@ import {
 } from "@phosphor-icons/react";
 import type { Tab } from "@/lib/tabs";
 import { useI18n } from "@/lib/i18n";
+import { startWindowDrag } from "@/lib/window";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/context-menu";
 import { cn } from "@/lib/utils";
 
@@ -53,9 +54,41 @@ export function TabBar({
 }: TabBarProps) {
   const { t } = useI18n();
   const stripRef = useRef<HTMLDivElement>(null);
+  const dragOrigin = useRef<{ x: number; y: number } | null>(null);
+  const suppressClickUntil = useRef(0);
   const [menu, setMenu] = useState<{ x: number; y: number; tabId: string } | null>(
     null,
   );
+
+  // Tabs cover most of the title bar, so pressing one and pulling must move the
+  // window (like other tabbed apps) while a plain click still switches tabs.
+  useEffect(() => {
+    const onPointerMove = (event: PointerEvent) => {
+      const origin = dragOrigin.current;
+      if (!origin) return;
+      if ((event.buttons & 1) === 0) {
+        dragOrigin.current = null;
+        return;
+      }
+      const dx = event.clientX - origin.x;
+      const dy = event.clientY - origin.y;
+      if (Math.hypot(dx, dy) < 5) return;
+      dragOrigin.current = null;
+      suppressClickUntil.current = performance.now() + 400;
+      startWindowDrag();
+    };
+    const reset = () => {
+      dragOrigin.current = null;
+    };
+    window.addEventListener("pointermove", onPointerMove, true);
+    window.addEventListener("pointerup", reset, true);
+    window.addEventListener("pointercancel", reset, true);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove, true);
+      window.removeEventListener("pointerup", reset, true);
+      window.removeEventListener("pointercancel", reset, true);
+    };
+  }, []);
 
   useEffect(() => {
     const node = stripRef.current?.querySelector<HTMLElement>(
@@ -111,6 +144,7 @@ export function TabBar({
 
   return (
     <div
+      data-tauri-drag-region
       className={cn(
         "flex min-w-0 items-center gap-1",
         embedded
@@ -120,6 +154,7 @@ export function TabBar({
     >
       <div
         ref={stripRef}
+        data-tauri-drag-region
         className="tab-strip flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
       >
         {tabs.map((tab) => {
@@ -130,6 +165,17 @@ export function TabBar({
             <div
               key={tab.id}
               data-active={active}
+              onPointerDown={(event) => {
+                suppressClickUntil.current = 0;
+                if (event.button !== 0) return;
+                dragOrigin.current = { x: event.clientX, y: event.clientY };
+              }}
+              onClickCapture={(event) => {
+                if (performance.now() >= suppressClickUntil.current) return;
+                event.preventDefault();
+                event.stopPropagation();
+                suppressClickUntil.current = 0;
+              }}
               onContextMenu={(event) => {
                 event.preventDefault();
                 openMenu(tab.id, event.clientX, event.clientY);
@@ -200,7 +246,10 @@ export function TabBar({
         </button>
       </div>
 
-      <div className="ms-0.5 flex shrink-0 items-center gap-0.5 border-s border-border/60 ps-1">
+      <div
+        data-tauri-drag-region
+        className="ms-0.5 flex shrink-0 items-center gap-0.5 border-s border-border/60 ps-1"
+      >
         <button
           type="button"
           onClick={onNewTerminal}

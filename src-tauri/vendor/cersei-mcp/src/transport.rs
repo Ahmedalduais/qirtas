@@ -9,6 +9,12 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::{mpsc, oneshot, Mutex};
 
+/// Windows `CREATE_NO_WINDOW`. A GUI build has no console of its own, so every
+/// stdio server (`npx.cmd`, `node`, `uvx`, …) would otherwise flash a console
+/// window; opening Settings → MCP connects several servers at once.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// Stdio transport: communicates with an MCP server via stdin/stdout of a subprocess.
 pub struct StdioTransport {
     child: Child,
@@ -73,6 +79,9 @@ impl StdioTransport {
         for (k, v) in env {
             cmd.env(k, v);
         }
+
+        #[cfg(windows)]
+        cmd.creation_flags(CREATE_NO_WINDOW);
 
         let mut child = cmd.spawn().map_err(|e| {
             CerseiError::Mcp(format!("Failed to spawn MCP server '{}': {}", command, e))

@@ -132,44 +132,47 @@ export function SettingsPage({
         </button>
       </header>
 
-      <div className="flex min-h-0 flex-1">
-        <nav
-          aria-label={t("settings.title")}
-          className="flex w-44 shrink-0 flex-col gap-0.5 overflow-y-auto border-e border-border/70 bg-card/40 p-2"
-        >
-          {TABS.map((entry) => (
+      <nav
+        role="tablist"
+        aria-label={t("settings.title")}
+        className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border/70 bg-card/25 px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {TABS.map((entry) => {
+          const active = tab === entry.id;
+          return (
             <button
               key={entry.id}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setTab(entry.id)}
-              aria-current={tab === entry.id ? "page" : undefined}
               className={cn(
-                "flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-start text-[calc(11.5px*var(--font-scale))] font-medium transition-colors",
-                tab === entry.id
-                  ? "bg-foreground/10 text-foreground"
-                  : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                "flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[calc(11px*var(--font-scale))] font-medium transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                active
+                  ? "border-border bg-background text-foreground shadow-xs"
+                  : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground",
               )}
             >
               {entry.icon}
-              <span className="truncate">{t(entry.labelKey)}</span>
+              <span>{t(entry.labelKey)}</span>
             </button>
-          ))}
-        </nav>
+          );
+        })}
+      </nav>
 
-        <div className="min-w-0 flex-1 overflow-y-auto px-5 py-4">
-          <div className="mx-auto w-full max-w-[720px]">
-            {tab === "general" ? <GeneralSettings /> : null}
-            {tab === "providers" ? <ProvidersSettings /> : null}
-            {tab === "agents" ? (
-              <AgentsSettings workspacePath={workspacePath} />
-            ) : null}
-            {tab === "mcp" ? (
-              <McpSkillsSettings workspacePath={workspacePath} />
-            ) : null}
-            {tab === "terminal" ? <TerminalSettings /> : null}
-            {tab === "data" ? <DataSettings /> : null}
-            {tab === "about" ? <AboutSettings /> : null}
-          </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 lg:px-7 lg:py-5">
+        <div className="w-full">
+          {tab === "general" ? <GeneralSettings /> : null}
+          {tab === "providers" ? <ProvidersSettings /> : null}
+          {tab === "agents" ? (
+            <AgentsSettings workspacePath={workspacePath} />
+          ) : null}
+          {tab === "mcp" ? (
+            <McpSkillsSettings workspacePath={workspacePath} />
+          ) : null}
+          {tab === "terminal" ? <TerminalSettings /> : null}
+          {tab === "data" ? <DataSettings /> : null}
+          {tab === "about" ? <AboutSettings /> : null}
         </div>
       </div>
     </div>

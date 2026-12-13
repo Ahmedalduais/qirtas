@@ -31,6 +31,7 @@ import {
 } from "@/lib/preferences";
 import {
   Field,
+  SettingsHero,
   SettingsOption,
   SettingsSection,
   inputClass,
@@ -144,9 +145,20 @@ export function GeneralSettings() {
     FONT_FAMILIES.find((font) => font.id === fontFamily) ?? FONT_FAMILIES[0];
 
   return (
-    <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
+    <div className="space-y-4">
+      <SettingsHero
+        icon={<GearSix weight="regular" className="size-5" />}
+        title={t("settings.tab.general")}
+        description={t("settings.general.desc")}
+      >
+        <span className="hidden text-[calc(10.5px*var(--font-scale))] text-muted-foreground sm:inline">
+          {t("settings.autoSave")}
+        </span>
+      </SettingsHero>
+
+      <div className="columns-1 gap-3 xl:columns-2">
         <SettingsSection
+          className="mb-3 break-inside-avoid"
           icon={<Translate className="size-4" />}
           title={t("settings.language")}
           description={t("settings.languageDesc")}
@@ -164,6 +176,7 @@ export function GeneralSettings() {
         </SettingsSection>
 
         <SettingsSection
+          className="mb-3 break-inside-avoid"
           icon={theme === "dark" ? <Moon className="size-4" /> : <Sun className="size-4" />}
           title={t("settings.appearance")}
           description={t("settings.appearanceDesc")}
@@ -185,9 +198,9 @@ export function GeneralSettings() {
             ))}
           </div>
         </SettingsSection>
-      </div>
 
       <SettingsSection
+        className="mb-3 break-inside-avoid"
         icon={<TextAa className="size-4" />}
         title={t("settings.font")}
         description={t("settings.fontDesc")}
@@ -306,6 +319,7 @@ export function GeneralSettings() {
       </SettingsSection>
 
       <SettingsSection
+        className="mb-3 break-inside-avoid"
         icon={<Palette className="size-4" />}
         title={t("settings.interface")}
         description={t("settings.interfaceDesc")}
@@ -388,6 +402,7 @@ export function GeneralSettings() {
       </SettingsSection>
 
       <SettingsSection
+        className="mb-3 break-inside-avoid"
         icon={<Keyboard className="size-4" />}
         title={t("settings.shortcuts")}
         description={t("settings.shortcutsDesc")}
@@ -421,6 +436,7 @@ export function GeneralSettings() {
       </SettingsSection>
 
       <SettingsSection
+        className="mb-3 break-inside-avoid"
         icon={<GearSix className="size-4" />}
         title={t("settings.advanced")}
         description={t("settings.advancedDesc")}
@@ -429,6 +445,7 @@ export function GeneralSettings() {
           {t("settings.advancedHint")}
         </p>
       </SettingsSection>
+      </div>
     </div>
   );
 }

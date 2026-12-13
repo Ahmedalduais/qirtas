@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  ArrowsMerge,
   Brain,
   ChatText,
+  Check,
   Copy,
+  Cpu,
   Gauge,
   LockSimple,
   Plus,
   PuzzlePiece,
+  Robot,
   ShieldCheck,
+  Swap,
   Trash,
   UsersThree,
   Wrench,
@@ -29,9 +34,11 @@ import { useI18n, type TKey } from "@/lib/i18n";
 import {
   CheckRow,
   Field,
+  SettingsHero,
   ToggleRow,
   inputClass,
 } from "@/components/chat/settings/controls";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
 import { MemorySettings } from "@/components/chat/settings/MemorySettings";
 import { useMcpServers, useSkills } from "@/lib/mcp";
@@ -78,7 +85,7 @@ const AGENT_TABS: {
   {
     id: "model",
     labelKey: "agents.tab.model",
-    icon: <Gauge weight="regular" className="size-3.5" />,
+    icon: <Cpu weight="regular" className="size-3.5" />,
   },
   {
     id: "tools",
@@ -107,6 +114,32 @@ const AGENT_TABS: {
   },
 ];
 
+const PROMPT_MODES: {
+  id: AgentProfile["promptMode"];
+  labelKey: TKey;
+  descKey: TKey;
+  icon: ReactNode;
+}[] = [
+  {
+    id: "merge",
+    labelKey: "agents.promptModeMerge",
+    descKey: "agents.promptModeMergeDesc",
+    icon: <ArrowsMerge weight="regular" className="size-3.5" />,
+  },
+  {
+    id: "append",
+    labelKey: "agents.promptModeAppend",
+    descKey: "agents.promptModeAppendDesc",
+    icon: <Plus weight="bold" className="size-3.5" />,
+  },
+  {
+    id: "replace",
+    labelKey: "agents.promptModeReplace",
+    descKey: "agents.promptModeReplaceDesc",
+    icon: <Swap weight="regular" className="size-3.5" />,
+  },
+];
+
 /**
  * One tab body. The tab bar already names the area, so a single-section tab
  * only needs its description; the extensions tab passes a title per panel.
@@ -121,16 +154,16 @@ function AgentPanel({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-lg border border-border/80 bg-background/60 p-3.5">
+    <section className="rounded-xl border border-border/60 bg-card/30 p-4">
       {title ? (
-        <h3 className="mb-0.5 text-[calc(12px*var(--font-scale))] font-semibold leading-5">
+        <h3 className="mb-0.5 text-[calc(12.5px*var(--font-scale))] font-semibold leading-5">
           {title}
         </h3>
       ) : null}
       <p className="text-[calc(11px*var(--font-scale))] leading-5 text-muted-foreground">
         {description}
       </p>
-      <div className="mt-3">{children}</div>
+      <div className="mt-3.5">{children}</div>
     </section>
   );
 }
@@ -152,7 +185,7 @@ function ScopeToggle({
 }) {
   const { t } = useI18n();
   return (
-    <div className="mb-2 inline-flex rounded-md border border-border bg-card p-0.5">
+    <div className="mb-2 inline-flex rounded-lg border border-border/60 bg-background/60 p-0.5">
       {(["all", "selected"] as const).map((mode) => (
         <button
           key={mode}
@@ -161,9 +194,9 @@ function ScopeToggle({
           onClick={() => onChange(mode)}
           aria-pressed={value === mode}
           className={cn(
-            "rounded px-2 py-0.5 text-[calc(10px*var(--font-scale))] font-medium transition-colors disabled:opacity-60",
+            "h-6 rounded-md px-2 text-[calc(10px*var(--font-scale))] font-medium transition-colors disabled:opacity-60",
             value === mode
-              ? "bg-muted text-foreground"
+              ? "bg-foreground text-background shadow-xs"
               : "text-muted-foreground hover:text-foreground",
           )}
         >
@@ -184,6 +217,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
   const [tab, setTab] = useState<AgentTabId>("prompt");
   const [draft, setDraft] = useState<AgentProfile | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<AgentProfile | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const savingRef = useRef(false);
@@ -348,11 +382,15 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
     }
   };
 
-  const destroy = async (profile: AgentProfile) => {
+  const destroy = (profile: AgentProfile) => {
     if (profile.builtin) return;
-    if (!window.confirm(t("agents.deleteConfirm", { name: profile.name }))) {
-      return;
-    }
+    setPendingDelete(profile);
+  };
+
+  const confirmDestroy = async () => {
+    const profile = pendingDelete;
+    if (!profile) return;
+    setPendingDelete(null);
     setBusy(true);
     setSaveError(null);
     try {
@@ -372,155 +410,223 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
     [draft?.tools.length],
   );
 
+  const providerLabel = draft
+    ? (providers.find((entry) => entry.kind === draft.provider)?.name ??
+      t("agents.providerDefault"))
+    : "";
+  const modelLabel = draft?.model.trim() || t("agents.modelDefault");
+  const permissionLabel = draft
+    ? t(
+        PERMISSIONS.find((entry) => entry.id === draft.permissionPolicy)
+          ?.label ?? "agent.perm.ask",
+      )
+    : "";
+
   return (
-    <div className="flex min-h-[420px] gap-3">
-      <aside className="w-44 shrink-0">
-        <div className="mb-2 flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => void createProfile()}
-            disabled={busy}
-            className="flex h-7 flex-1 items-center justify-center gap-1 rounded-md border border-border bg-card text-[calc(10.5px*var(--font-scale))] font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-          >
-            <Plus weight="bold" className="size-3" />
-            {t("agents.new")}
-          </button>
-          <button
-            type="button"
-            onClick={() => draft && void duplicate(draft)}
-            disabled={busy || !draft}
-            title={t("agents.duplicate")}
-            aria-label={t("agents.duplicate")}
-            className="grid size-7 place-items-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-          >
-            <Copy className="size-3" />
-          </button>
-        </div>
+    <div className="min-h-[420px] space-y-4">
+      <SettingsHero
+        icon={<Robot weight="regular" className="size-5" />}
+        title={t("settings.tab.agents")}
+        description={t("settings.agents.desc")}
+      >
+        <span className="hidden rounded-full border border-border/60 bg-card/50 px-2.5 py-1 font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground sm:inline">
+          {editable.length + (managed ? 1 : 0)}
+        </span>
+      </SettingsHero>
 
-        <div className="space-y-1">
-          {managed ? (
-            <div className="flex items-center gap-2 rounded-md border border-border/70 bg-muted/30 px-2 py-1.5">
-              <span className="grid size-6 shrink-0 place-items-center rounded border border-border bg-card font-mono text-[calc(9px*var(--font-scale))] font-semibold text-foreground/80">
-                {managed.short || "CG"}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1">
-                  <span className="truncate text-[calc(11px*var(--font-scale))] font-medium text-foreground">
-                    {managed.name}
-                  </span>
-                  <LockSimple className="size-2.5 shrink-0 text-muted-foreground" />
-                </span>
-                <span className="block truncate text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
-                  {t("agents.managed")}
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={() => void duplicate(managed)}
-                disabled={busy}
-                title={t("agents.duplicate")}
-                aria-label={t("agents.duplicate")}
-                className="grid size-6 shrink-0 place-items-center rounded border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-              >
-                <Copy className="size-2.5" />
-              </button>
-            </div>
-          ) : null}
+      <div className="grid items-start gap-3 xl:grid-cols-[250px_minmax(0,1fr)]">
+        <aside className="rounded-xl border border-border/60 bg-card/25 p-2 xl:sticky xl:top-0">
+          <div className="mb-1.5 flex items-center justify-between gap-2 px-1.5 pt-1">
+            <span className="text-[calc(10px*var(--font-scale))] font-medium text-muted-foreground">
+              {t("settings.tab.agents")}
+            </span>
+            <button
+              type="button"
+              onClick={() => void createProfile()}
+              disabled={busy}
+              title={t("agents.new")}
+              aria-label={t("agents.new")}
+              className="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-50"
+            >
+              <Plus weight="bold" className="size-3" />
+            </button>
+          </div>
 
-          {editable.map((profile) => (
+          <div className="grid grid-cols-2 gap-1 xl:grid-cols-1">
+        {managed ? (
+          <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 p-2">
+            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-foreground/[0.08] font-mono text-[calc(9px*var(--font-scale))] font-semibold text-foreground/80">
+              {managed.short || "CG"}
+            </span>
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="flex items-center gap-1 text-[calc(11px*var(--font-scale))] font-medium text-foreground">
+                <span className="max-w-40 truncate">{managed.name}</span>
+                <LockSimple className="size-2.5 shrink-0 text-muted-foreground" />
+              </span>
+              <span className="font-mono text-[calc(8.5px*var(--font-scale))] text-muted-foreground/80">
+                {t("agents.managed")}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => void duplicate(managed)}
+              disabled={busy}
+              title={t("agents.duplicate")}
+              aria-label={t("agents.duplicate")}
+              className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-50"
+            >
+              <Copy className="size-3" />
+            </button>
+          </div>
+        ) : null}
+
+        {editable.map((profile) => {
+          const active = profile.id === draft?.id;
+          return (
             <button
               key={profile.id}
               type="button"
+              aria-pressed={active}
               onClick={() => {
                 setSelectedId(profile.id);
                 setDraft(profile);
               }}
               className={cn(
-                "flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-start transition-colors",
-                profile.id === draft?.id
-                  ? "border-foreground/20 bg-muted/70"
-                  : "border-transparent hover:bg-muted/40",
+                "flex items-center gap-2 rounded-lg border p-2 text-start transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                active
+                  ? "border-foreground/20 bg-card shadow-xs"
+                  : "border-transparent hover:bg-card/60",
               )}
             >
-              <span className="grid size-6 shrink-0 place-items-center rounded border border-border bg-card font-mono text-[calc(9px*var(--font-scale))] font-semibold text-foreground/80">
+              <span
+                className={cn(
+                  "grid size-7 shrink-0 place-items-center rounded-md font-mono text-[calc(9px*var(--font-scale))] font-semibold uppercase transition-colors",
+                  active
+                    ? "bg-foreground text-background"
+                    : "bg-foreground/[0.06] text-foreground/70",
+                )}
+              >
                 {profile.short || "AI"}
               </span>
-              <span className="min-w-0 flex-1">
+              <span className="flex min-w-0 flex-col leading-tight">
                 <span className="flex items-center gap-1">
-                  <span className="truncate text-[calc(11px*var(--font-scale))] font-medium text-foreground">
+                  <span className="max-w-40 truncate text-[calc(11px*var(--font-scale))] font-medium">
                     {profile.name}
                   </span>
                   {profile.builtin ? (
-                    <LockSimple className="size-2.5 shrink-0 text-muted-foreground" />
+                    <LockSimple className="size-2.5 shrink-0 opacity-70" />
                   ) : null}
                 </span>
-                <span className="block truncate text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
+                <span className="max-w-40 truncate font-mono text-[calc(8.5px*var(--font-scale))] text-muted-foreground/80">
                   {profile.id}
                 </span>
               </span>
             </button>
-          ))}
-        </div>
+          );
+        })}
 
-        {editable.length === 0 && !managed && !loading ? (
-          <p className="mt-2 px-1 text-[calc(10.5px*var(--font-scale))] leading-4 text-muted-foreground">
-            {t("agents.empty")}
-          </p>
-        ) : null}
-      </aside>
+          </div>
 
-      <div className="min-w-0 flex-1 space-y-3">
+          <button
+            type="button"
+            onClick={() => void createProfile()}
+            disabled={busy}
+            className="mt-1.5 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border/70 text-[calc(10px*var(--font-scale))] font-medium text-muted-foreground transition-colors hover:border-border hover:bg-card/50 hover:text-foreground disabled:opacity-50"
+          >
+            <Plus weight="bold" className="size-3" />
+            {t("agents.new")}
+          </button>
+        </aside>
+
+        <div className="min-w-0 space-y-3">
         {draft ? (
           <>
-            <div className="flex items-start gap-2">
-              <span className="mt-px grid size-8 shrink-0 place-items-center rounded-lg border border-border bg-background text-muted-foreground">
-                <UsersThree className="size-4" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
+            <div className="rounded-xl border border-border/60 bg-card/30 px-3.5 py-3">
+              <div className="flex items-start gap-3">
+                <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-border/60 bg-background font-mono text-[calc(12px*var(--font-scale))] font-semibold uppercase text-foreground/80">
+                  {draft.short || "AI"}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      value={draft.name}
+                      disabled={readOnly}
+                      onChange={(event) => patch({ name: event.target.value })}
+                      placeholder={t("agents.name")}
+                      className="h-7 min-w-0 max-w-72 flex-1 rounded-md border border-transparent bg-transparent px-1 text-[calc(14px*var(--font-scale))] font-semibold text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 hover:border-border/60 focus:border-border focus:bg-background disabled:opacity-80"
+                    />
+                    <input
+                      value={draft.short}
+                      disabled={readOnly}
+                      maxLength={3}
+                      onChange={(event) => patch({ short: event.target.value })}
+                      placeholder={t("agents.short")}
+                      aria-label={t("agents.short")}
+                      className="h-6 w-12 rounded-md border border-border/60 bg-background text-center font-mono text-[calc(9.5px*var(--font-scale))] uppercase text-foreground outline-none focus:border-ring disabled:opacity-70"
+                    />
+                    {draft.builtin ? (
+                      <span className="flex items-center gap-1 rounded-full border border-border/70 bg-muted/50 px-2 py-0.5 text-[calc(9px*var(--font-scale))] text-muted-foreground">
+                        <LockSimple className="size-2.5" />
+                        {t("agents.builtin")}
+                      </span>
+                    ) : null}
+                  </div>
                   <input
-                    value={draft.name}
+                    value={draft.description}
                     disabled={readOnly}
-                    onChange={(event) => patch({ name: event.target.value })}
-                    placeholder={t("agents.name")}
-                    className={cn(inputClass, "h-8 max-w-56 font-medium")}
+                    onChange={(event) =>
+                      patch({ description: event.target.value })
+                    }
+                    placeholder={t("agents.description")}
+                    className="mt-0.5 h-6 w-full rounded-md border border-transparent bg-transparent px-1 text-[calc(10.5px*var(--font-scale))] text-muted-foreground outline-none transition-colors placeholder:text-muted-foreground/50 hover:border-border/60 focus:border-border focus:bg-background disabled:opacity-70"
                   />
-                  <input
-                    value={draft.short}
-                    disabled={readOnly}
-                    maxLength={3}
-                    onChange={(event) => patch({ short: event.target.value })}
-                    placeholder={t("agents.short")}
-                    aria-label={t("agents.short")}
-                    className={cn(inputClass, "h-8 w-14 text-center font-mono uppercase")}
-                  />
-                  {draft.builtin ? (
-                    <span className="flex items-center gap-1 rounded border border-border bg-muted/50 px-1.5 py-0.5 text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
-                      <LockSimple className="size-2.5" />
-                      {t("agents.builtin")}
-                    </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => void duplicate(draft)}
+                    disabled={busy}
+                    title={t("agents.duplicate")}
+                    aria-label={t("agents.duplicate")}
+                    className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                  >
+                    <Copy className="size-3.5" />
+                  </button>
+                  {!draft.builtin ? (
+                    <button
+                      type="button"
+                      onClick={() => destroy(draft)}
+                      disabled={busy}
+                      title={t("agents.delete")}
+                      aria-label={t("agents.delete")}
+                      className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-50 dark:hover:text-rose-400"
+                    >
+                      <Trash className="size-3.5" />
+                    </button>
                   ) : null}
                 </div>
-                <input
-                  value={draft.description}
-                  disabled={readOnly}
-                  onChange={(event) => patch({ description: event.target.value })}
-                  placeholder={t("agents.description")}
-                  className={cn(inputClass, "mt-1.5 h-7 text-[calc(10.5px*var(--font-scale))]")}
-                />
               </div>
-              {!draft.builtin ? (
-                <button
-                  type="button"
-                  onClick={() => void destroy(draft)}
-                  disabled={busy}
-                  title={t("agents.delete")}
-                  aria-label={t("agents.delete")}
-                  className="grid size-7 shrink-0 place-items-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-50 dark:hover:text-rose-400"
+
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-2.5 text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
+                <span className="flex items-center gap-1 rounded-full border border-border/50 bg-background/60 px-2 py-0.5">
+                  <Robot className="size-2.5" />
+                  {providerLabel}
+                </span>
+                <span
+                  dir="ltr"
+                  className="max-w-full truncate rounded-full border border-border/50 bg-background/60 px-2 py-0.5 font-mono"
                 >
-                  <Trash className="size-3" />
-                </button>
-              ) : null}
+                  {modelLabel}
+                </span>
+                <span className="flex items-center gap-1 rounded-full border border-border/50 bg-background/60 px-2 py-0.5">
+                  <Wrench className="size-2.5" />
+                  {toolCount}
+                </span>
+                <span className="flex items-center gap-1 rounded-full border border-border/50 bg-background/60 px-2 py-0.5">
+                  <ShieldCheck className="size-2.5" />
+                  {permissionLabel}
+                </span>
+              </div>
             </div>
 
             {readOnly ? (
@@ -542,7 +648,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
             <div
               role="tablist"
               aria-label={t("settings.tab.agents")}
-              className="flex items-center gap-1 overflow-x-auto rounded-lg border border-border/70 bg-card/50 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="flex items-center gap-1 overflow-x-auto rounded-xl border border-border/60 bg-card/25 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {AGENT_TABS.map((entry) => {
                 const active = tab === entry.id;
@@ -554,16 +660,32 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                     aria-selected={active}
                     onClick={() => setTab(entry.id)}
                     className={cn(
-                      "flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[calc(10.5px*var(--font-scale))] font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                      "group flex h-9 shrink-0 items-center gap-2 rounded-lg px-2 text-[calc(10.5px*var(--font-scale))] font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
                       active
-                        ? "bg-foreground/10 text-foreground"
-                        : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                        ? "bg-background text-foreground shadow-xs ring-1 ring-border/60"
+                        : "text-muted-foreground hover:bg-card/60 hover:text-foreground",
                     )}
                   >
-                    {entry.icon}
+                    <span
+                      className={cn(
+                        "grid size-5 place-items-center rounded-md transition-colors",
+                        active
+                          ? "bg-foreground text-background"
+                          : "bg-foreground/[0.05] text-muted-foreground group-hover:text-foreground",
+                      )}
+                    >
+                      {entry.icon}
+                    </span>
                     <span>{t(entry.labelKey)}</span>
                     {entry.id === "tools" ? (
-                      <span className="rounded border border-border/70 px-1 font-mono text-[calc(8.5px*var(--font-scale))] text-muted-foreground">
+                      <span
+                        className={cn(
+                          "rounded-md px-1 font-mono text-[calc(8.5px*var(--font-scale))] tabular-nums",
+                          active
+                            ? "bg-foreground/10 text-foreground"
+                            : "bg-foreground/[0.05] text-muted-foreground",
+                        )}
+                      >
                         {toolCount}
                       </span>
                     ) : null}
@@ -587,37 +709,72 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                     className="w-full resize-y rounded-md border border-border bg-card px-2.5 py-2 font-mono text-[calc(10.5px*var(--font-scale))] leading-5 text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-1 focus:ring-ring/30 disabled:opacity-70"
                   />
 
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[calc(10px*var(--font-scale))] font-medium text-muted-foreground">
-                      {t("agents.promptMode")}
-                    </span>
-                    {(["merge", "append", "replace"] as const).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        disabled={readOnly}
-                        onClick={() => patch({ promptMode: mode })}
-                        aria-pressed={draft.promptMode === mode}
-                        className={cn(
-                          "rounded border px-2 py-0.5 text-[calc(10px*var(--font-scale))] font-medium transition-colors disabled:opacity-60",
-                          draft.promptMode === mode
-                            ? "border-foreground/20 bg-muted text-foreground"
-                            : "border-border bg-card text-muted-foreground hover:text-foreground",
-                        )}
-                      >
-                        {t(
-                          mode === "merge"
-                            ? "agents.promptModeMerge"
-                            : mode === "append"
-                              ? "agents.promptModeAppend"
-                              : "agents.promptModeReplace",
-                        )}
-                      </button>
-                    ))}
+                  <div className="mt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[calc(10px*var(--font-scale))] font-medium text-muted-foreground">
+                        {t("agents.promptMode")}
+                      </span>
+                      <span className="shrink-0 font-mono text-[calc(9px*var(--font-scale))] tabular-nums text-muted-foreground/70">
+                        {draft.systemPrompt.length.toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 grid gap-1.5 sm:grid-cols-3">
+                      {PROMPT_MODES.map((mode) => {
+                        const active = draft.promptMode === mode.id;
+                        return (
+                          <button
+                            key={mode.id}
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() => patch({ promptMode: mode.id })}
+                            aria-pressed={active}
+                            className={cn(
+                              "flex flex-col gap-2 rounded-lg border p-2.5 text-start transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-60",
+                              active
+                                ? "border-foreground/25 bg-card shadow-xs"
+                                : "border-border/60 bg-card/30 hover:border-border hover:bg-card/60",
+                            )}
+                          >
+                            <span className="flex items-center justify-between gap-2">
+                              <span
+                                className={cn(
+                                  "grid size-6 place-items-center rounded-md transition-colors",
+                                  active
+                                    ? "bg-foreground text-background"
+                                    : "bg-foreground/[0.06] text-muted-foreground",
+                                )}
+                              >
+                                {mode.icon}
+                              </span>
+                              <span
+                                className={cn(
+                                  "grid size-4 place-items-center rounded-full border transition-colors",
+                                  active
+                                    ? "border-foreground bg-foreground text-background"
+                                    : "border-border/70",
+                                )}
+                              >
+                                {active ? (
+                                  <Check weight="bold" className="size-2.5" />
+                                ) : null}
+                              </span>
+                            </span>
+                            <span>
+                              <span className="block text-[calc(11px*var(--font-scale))] font-medium text-foreground">
+                                {t(mode.labelKey)}
+                              </span>
+                              <span className="mt-0.5 block text-[calc(9.5px*var(--font-scale))] leading-4 text-muted-foreground">
+                                {t(mode.descKey)}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-1.5 text-[calc(9.5px*var(--font-scale))] leading-4 text-muted-foreground/80">
+                      {t("agents.promptModeHint")}
+                    </p>
                   </div>
-                  <p className="mt-1 text-[calc(9.5px*var(--font-scale))] leading-4 text-muted-foreground/80">
-                    {t("agents.promptModeHint")}
-                  </p>
                 </AgentPanel>
               ) : null}
 
@@ -669,9 +826,12 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                 <AgentPanel
                   description={t("agents.toolsHint", { count: toolCount })}
                 >
-                  <div className="space-y-2.5">
+                  <div className="grid gap-2.5 lg:grid-cols-2">
                     {AGENT_TOOL_GROUPS.map((group) => (
-                      <div key={group.id}>
+                      <div
+                        key={group.id}
+                        className="rounded-lg border border-border/50 bg-background/50 p-2.5"
+                      >
                         <p className="mb-1 text-[calc(9.5px*var(--font-scale))] font-medium uppercase tracking-wide text-muted-foreground/70">
                           {t(`agent.toolGroup.${group.id}` as TKey)}
                         </p>
@@ -692,7 +852,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
               ) : null}
 
               {tab === "extensions" ? (
-                <div className="space-y-3">
+                <div className="grid items-start gap-3 xl:grid-cols-2">
                   <AgentPanel
                     title={t("agents.mcpServers")}
                     description={t("agents.mcpServersHint")}
@@ -931,7 +1091,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
 
               {tab === "permissions" ? (
                 <AgentPanel description={t("agents.permissionsHint")}>
-                  <div className="grid gap-1.5 sm:grid-cols-2">
+                  <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                     {PERMISSIONS.map((entry) => (
                       <button
                         key={entry.id}
@@ -990,15 +1150,35 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
             </div>
           </>
         ) : (
-          <p className="text-[calc(11px*var(--font-scale))] text-muted-foreground">
-            {loading
-              ? t("agents.loading")
-              : managed
-                ? t("agents.managedEmpty")
-                : t("agents.empty")}
-          </p>
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 bg-card/20 px-4 py-10 text-center">
+            <span className="grid size-10 place-items-center rounded-xl bg-foreground/[0.05] text-muted-foreground">
+              <UsersThree className="size-4.5" />
+            </span>
+            <p className="mt-2.5 max-w-sm text-[calc(11px*var(--font-scale))] leading-5 text-muted-foreground">
+              {loading
+                ? t("agents.loading")
+                : managed
+                  ? t("agents.managedEmpty")
+                  : t("agents.empty")}
+            </p>
+          </div>
         )}
       </div>
+      </div>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={t("agents.delete")}
+        description={
+          pendingDelete
+            ? t("agents.deleteConfirm", { name: pendingDelete.name })
+            : undefined
+        }
+        confirmLabel={t("common.delete")}
+        busy={busy}
+        onConfirm={() => void confirmDestroy()}
+        onClose={() => setPendingDelete(null)}
+      />
     </div>
   );
 }
