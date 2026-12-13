@@ -1,0 +1,57 @@
+name: Bug report
+description: Something in the app does not work the way it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please do not paste API keys, transcripts or
+        anything else private: redact paths and messages before submitting.
+  - type: input
+    id: version
+    attributes:
+      label: Qirtas version
+      description: Settings → About, or the installer file name.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Provider
+      options:
+        - Google Gemini
+        - OpenAI-compatible (Grok, OpenKilo, custom)
+        - Ollama
+        - Not provider related
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a workspace
+        2. Send "..."
+        3. See the error
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Settings → Logs, or the terminal output of `pnpm tauri dev`.
+      render: text
