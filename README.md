@@ -9,6 +9,23 @@
   code and conversations on your machine.
 </p>
 
+<p align="center">
+  <a href="https://github.com/Ahmedalduais/qirtas/actions/workflows/ci.yml"><img
+     alt="CI" src="https://github.com/Ahmedalduais/qirtas/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
+  <a href="https://github.com/Ahmedalduais/qirtas/releases/latest"><img
+     alt="Latest release" src="https://img.shields.io/github/v/release/Ahmedalduais/qirtas?style=flat-square&amp;color=6e7fd6" /></a>
+  <a href="LICENSE"><img
+     alt="MIT license" src="https://img.shields.io/github/license/Ahmedalduais/qirtas?style=flat-square&amp;color=6e7fd6" /></a>
+  <img alt="Windows, macOS and Linux"
+       src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-6e7fd6?style=flat-square" />
+  <img alt="Rust"
+       src="https://img.shields.io/badge/Rust-1.99-6e7fd6?style=flat-square&amp;logo=rust&amp;logoColor=white" />
+  <img alt="Tauri 2"
+       src="https://img.shields.io/badge/Tauri-2-6e7fd6?style=flat-square&amp;logo=tauri&amp;logoColor=white" />
+  <img alt="React 19"
+       src="https://img.shields.io/badge/React-19-6e7fd6?style=flat-square&amp;logo=react&amp;logoColor=white" />
+</p>
+
 Qirtas runs a coding agent next to your workspace: it reads and edits files,
 runs commands, calls MCP tools, loads skills, and remembers what matters between
 sessions. The whole app is a Tauri 2 shell around a React 19 UI and the Cersei
