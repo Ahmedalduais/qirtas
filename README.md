@@ -14,6 +14,11 @@ runs commands, calls MCP tools, loads skills, and remembers what matters between
 sessions. The whole app is a Tauri 2 shell around a React 19 UI and the Cersei
 agent SDK in Rust.
 
+<p align="center">
+  <img src="branding/qirtas-preview.gif" width="900"
+       alt="Qirtas in action: a chat turn with a file diff and tasks, the command palette, providers, agent profiles and MCP servers" />
+</p>
+
 ## Features
 
 - **Multiple agents in parallel** — split the window into panes and give each one
