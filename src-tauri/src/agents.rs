@@ -158,6 +158,10 @@ pub struct AgentProfile {
     pub temperature: f32,
     #[serde(default)]
     pub thinking_budget: u32,
+    /// Named depth (`off`/`low`/`medium`/`high`/`max`); empty derives from
+    /// `thinking_budget` for files written before levels existed.
+    #[serde(default)]
+    pub thinking_level: String,
     #[serde(default = "default_true")]
     pub auto_compact: bool,
     #[serde(default = "default_threshold")]
@@ -250,9 +254,10 @@ impl AgentProfile {
             // failed turn instead of a truncated answer.
             max_tokens: 8_192,
             temperature: 0.2,
-            // Always on and not editable (this profile is managed). 4096 maps
-            // to Gemini's `medium` default for 3.8-flash and stays below
-            // `max_tokens`, which Anthropic requires for `budget_tokens`.
+            // Always on and not editable (this profile is managed). `medium`
+            // (4096) matches Gemini's default depth for 3.8-flash and stays
+            // below `max_tokens`, which Anthropic requires.
+            thinking_level: "medium".into(),
             thinking_budget: 4_096,
             auto_compact: true,
             compact_threshold: 0.8,
@@ -299,6 +304,7 @@ impl AgentProfile {
             max_turns: 40,
             max_tokens: 12_000,
             temperature: 0.2,
+            thinking_level: "off".into(),
             thinking_budget: 0,
             auto_compact: true,
             compact_threshold: 0.8,
@@ -446,6 +452,47 @@ pub fn validate_profile(mut profile: AgentProfile) -> Result<AgentProfile, Strin
     if profile.thinking_budget < 1024 {
         profile.thinking_budget = 0;
     }
+    // Reconcile the named level with the budget. Files written before levels
+    // existed carry an empty level and derive it; an explicit level with no
+    // budget gains the level's budget; a stale "off" beside a real budget is
+    // a legacy numeric profile, so the budget wins.
+    let level = profile.thinking_level.trim().to_ascii_lowercase();
+    let level_budget = match level.as_str() {
+        "low" | "minimal" | "min" => 1024,
+        "high" => 8192,
+        "max" | "maximum" | "xhigh" => 32768,
+        "medium" | "med" | "default" => 4096,
+        _ => 0,
+    };
+    let valid_level = matches!(
+        level.as_str(),
+        "off" | "low" | "minimal" | "min" | "medium" | "med" | "default" | "high" | "max"
+            | "maximum" | "xhigh"
+    );
+    if valid_level && level != "off" && profile.thinking_budget == 0 {
+        profile.thinking_budget = level_budget.min(thinking_ceiling);
+        if profile.thinking_budget < 1024 {
+            profile.thinking_budget = 0;
+        }
+    }
+    profile.thinking_level = if valid_level && !(level == "off" && profile.thinking_budget > 0) {
+        // Normalise aliases onto the canonical names the UI uses.
+        match level.as_str() {
+            "minimal" | "min" => "low".to_string(),
+            "med" | "default" => "medium".to_string(),
+            "maximum" | "xhigh" => "max".to_string(),
+            other => other.to_string(),
+        }
+    } else {
+        match profile.thinking_budget {
+            0 => "off",
+            b if b <= 2048 => "low",
+            b if b <= 6144 => "medium",
+            b if b <= 16384 => "high",
+            _ => "max",
+        }
+        .to_string()
+    };
     profile.compact_threshold = profile.compact_threshold.clamp(0.4, 0.98);
 
     profile.mcp_servers = clean_names(profile.mcp_servers);

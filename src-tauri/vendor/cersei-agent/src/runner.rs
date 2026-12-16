@@ -310,6 +310,25 @@ pub async fn run_agent_streaming(
         if let Some(budget) = agent.thinking_budget {
             options.set("thinking_budget", budget);
         }
+        // Effort-style providers (OpenAI-compatible gateways, Grok, …) ignore
+        // a bare token budget: they need the named level. Derive it from the
+        // budget when no explicit level was set, so every caller benefits.
+        let level = agent.thinking_level.clone().unwrap_or_else(|| {
+            match agent.thinking_budget {
+                None | Some(0) => "off".to_string(),
+                Some(b) if b <= 2048 => "low".to_string(),
+                Some(b) if b <= 6144 => "medium".to_string(),
+                Some(b) if b <= 16384 => "high".to_string(),
+                Some(_) => "max".to_string(),
+            }
+        });
+        options.set("thinking_level", level.clone());
+        if level != "off" {
+            options.set(
+                "reasoning_effort",
+                if level == "max" { "high".to_string() } else { level.clone() },
+            );
+        }
 
         // The system prompt is sent verbatim. Upstream appended an incomplete-todo
         // reminder on every turn after the second, which nagged the model even when
@@ -392,23 +411,43 @@ pub async fn run_agent_streaming(
                 event = rx.recv() => {
                     match event {
                         Some(event) => {
+                            // Image generation progress rides the thinking
+                            // channel under a marker prefix: surface it as a
+                            // live status instead of transcript text, and
+                            // keep it out of the accumulator/history.
+                            let is_image_progress = matches!(
+                                &event,
+                                StreamEvent::ThinkingDelta { thinking, .. }
+                                    if thinking.starts_with("__image_progress__:")
+                            );
                             match &event {
                                 StreamEvent::TextDelta { text, .. } => {
                                     let _ = event_tx.send(AgentEvent::TextDelta(text.clone())).await;
                                     agent.emit(AgentEvent::TextDelta(text.clone()));
                                 }
                                 StreamEvent::ThinkingDelta { thinking, .. } => {
-                                    let _ = event_tx
-                                        .send(AgentEvent::ThinkingDelta(thinking.clone()))
-                                        .await;
-                                    agent.emit(AgentEvent::ThinkingDelta(thinking.clone()));
+                                    if let Some(pct) = thinking
+                                        .strip_prefix("__image_progress__:")
+                                        .and_then(|s| s.trim().parse::<u32>().ok())
+                                    {
+                                        let status = format!("image-progress:{}", pct.min(100));
+                                        let _ = event_tx.send(AgentEvent::Status(status.clone())).await;
+                                        agent.emit(AgentEvent::Status(status));
+                                    } else {
+                                        let _ = event_tx
+                                            .send(AgentEvent::ThinkingDelta(thinking.clone()))
+                                            .await;
+                                        agent.emit(AgentEvent::ThinkingDelta(thinking.clone()));
+                                    }
                                 }
                                 StreamEvent::Error { message } => {
                                     return Err(CerseiError::Provider(message.clone()));
                                 }
                                 _ => {}
                             }
-                            accumulator.process_event(event);
+                            if !is_image_progress {
+                                accumulator.process_event(event);
+                            }
                         }
                         None => break, // Stream ended
                     }

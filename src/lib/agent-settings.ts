@@ -179,12 +179,70 @@ export function agentToolLabelKey(id: Exclude<AgentToolId, "*">) {
   return `agent.tool.${id}` as const;
 }
 
+/**
+ * Thinking depth shown to the user as a named level instead of a raw token
+ * budget. The budget stays the wire value for budget-style providers
+ * (Anthropic/Gemini); effort-style providers receive the level name itself,
+ * so the same setting means the same thing everywhere.
+ */
+export type ThinkingLevel = "off" | "low" | "medium" | "high" | "max";
+
+export const THINKING_LEVELS: ThinkingLevel[] = [
+  "off",
+  "low",
+  "medium",
+  "high",
+  "max",
+];
+
+export const THINKING_LEVEL_BUDGETS: Record<ThinkingLevel, number> = {
+  off: 0,
+  low: 1024,
+  medium: 4096,
+  high: 8192,
+  max: 32768,
+};
+
+export function isThinkingLevel(value: unknown): value is ThinkingLevel {
+  return (
+    value === "off" ||
+    value === "low" ||
+    value === "medium" ||
+    value === "high" ||
+    value === "max"
+  );
+}
+
+/** Maps a legacy numeric budget onto the closest named level. */
+export function thinkingLevelFromBudget(budget: number): ThinkingLevel {
+  if (!budget || budget < 1024) return "off";
+  if (budget <= 2048) return "low";
+  if (budget <= 6144) return "medium";
+  if (budget <= 16384) return "high";
+  return "max";
+}
+
+/** Budget for a level, kept below `maxTokens` so strict providers accept it. */
+export function thinkingBudgetForLevel(
+  level: ThinkingLevel,
+  maxTokens?: number,
+): number {
+  const budget = THINKING_LEVEL_BUDGETS[level];
+  if (budget === 0) return 0;
+  if (!maxTokens) return budget;
+  const ceiling = Math.max(0, Math.min(64_000, maxTokens - 1024));
+  return ceiling < 1024 ? 0 : Math.min(budget, ceiling);
+}
+
 export type AgentSettings = {
   tools: AgentToolId[];
   permissionPolicy: PermissionPolicy;
   maxTurns: number;
   maxTokens: number;
   temperature: number;
+  /** Named thinking depth; the source of truth for the UI. */
+  thinkingLevel: ThinkingLevel;
+  /** Derived token budget for budget-style providers (legacy field). */
   thinkingBudget: number;
   autoCompact: boolean;
   compactThreshold: number;
@@ -228,6 +286,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
   maxTurns: 0,
   maxTokens: 16_000,
   temperature: 0.2,
+  thinkingLevel: "off",
   thinkingBudget: 0,
   autoCompact: true,
   compactThreshold: 0.8,
@@ -298,12 +357,32 @@ function load(): AgentSettings {
         DEFAULT_AGENT_SETTINGS.maxTokens,
       ),
       temperature: clampNumber(parsed.temperature, 0, 2, DEFAULT_AGENT_SETTINGS.temperature),
-      thinkingBudget: clampNumber(
-        parsed.thinkingBudget,
-        0,
-        64_000,
-        DEFAULT_AGENT_SETTINGS.thinkingBudget,
-      ),
+      thinkingLevel: isThinkingLevel(parsed.thinkingLevel)
+        ? parsed.thinkingLevel
+        : thinkingLevelFromBudget(
+            clampNumber(
+              parsed.thinkingBudget,
+              0,
+              64_000,
+              DEFAULT_AGENT_SETTINGS.thinkingBudget,
+            ),
+          ),
+      thinkingBudget: isThinkingLevel(parsed.thinkingLevel)
+        ? thinkingBudgetForLevel(
+            parsed.thinkingLevel,
+            clampNumber(
+              parsed.maxTokens,
+              1_000,
+              500_000,
+              DEFAULT_AGENT_SETTINGS.maxTokens,
+            ),
+          )
+        : clampNumber(
+            parsed.thinkingBudget,
+            0,
+            64_000,
+            DEFAULT_AGENT_SETTINGS.thinkingBudget,
+          ),
       autoCompact: parsed.autoCompact !== false,
       compactThreshold: clampNumber(
         parsed.compactThreshold,
@@ -397,7 +476,21 @@ export function useAgentSettings() {
   );
 
   const update = useCallback((patch: Partial<AgentSettings>) => {
-    commit({ ...settingsState, ...patch });
+    const next = { ...settingsState, ...patch };
+    // Keep the legacy budget field in step with the named level so every
+    // consumer (runtime, profiles, old sessions) agrees on the depth.
+    if (patch.thinkingLevel) {
+      next.thinkingBudget = thinkingBudgetForLevel(
+        patch.thinkingLevel,
+        next.maxTokens,
+      );
+    } else if (patch.maxTokens !== undefined) {
+      next.thinkingBudget = thinkingBudgetForLevel(
+        next.thinkingLevel,
+        next.maxTokens,
+      );
+    }
+    commit(next);
   }, []);
 
   const toggleTool = useCallback((tool: AgentToolId) => {

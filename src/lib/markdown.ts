@@ -13,7 +13,8 @@ export type InlineNode =
   | { type: "strong"; children: InlineNode[] }
   | { type: "em"; children: InlineNode[] }
   | { type: "del"; children: InlineNode[] }
-  | { type: "link"; href: string; children: InlineNode[] };
+  | { type: "link"; href: string; children: InlineNode[] }
+  | { type: "image"; href: string; alt: string };
 
 export type Block =
   | { type: "paragraph"; text: string }
@@ -190,6 +191,7 @@ const INLINE_SOURCE = [
   "(?<strong>\\*\\*|__)(?<strongtext>[\\s\\S]+?)\\k<strong>",
   "(?<del>~~)(?<deltext>[\\s\\S]+?)\\k<del>",
   "(?<em>\\*|_)(?<emtext>[^*_\\n]+?)\\k<em>",
+  "(?<image>!\\[)(?<alttext>[^\\]\\n]*)\\]\\((?<src>[^)\\s]+)\\)",
   "(?<link>\\[)(?<linktext>[^\\]\\n]*)\\]\\((?<href>[^)\\s]+)\\)",
 ].join("|");
 
@@ -220,6 +222,12 @@ export function parseInline(source: string): InlineNode[] {
         type: "link",
         href: groups.href ?? "#",
         children: parseInline(groups.linktext ?? ""),
+      });
+    } else if (groups.image) {
+      nodes.push({
+        type: "image",
+        href: groups.src ?? "",
+        alt: groups.alttext ?? "",
       });
     }
 

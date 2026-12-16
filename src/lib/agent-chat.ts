@@ -215,6 +215,51 @@ export function tasksFromToolInput(name: string, input: unknown): Task[] | null 
   return tasks;
 }
 
+const RESUME_MARKER = "[Resume interrupted work]";
+
+/**
+ * Builds the continuation prompt sent after a disconnect or stop.
+ *
+ * The runtime history already holds the original request and every tool
+ * result up to the interruption, so retry must NOT rewind/replay the first
+ * prompt (that is what made the agent redo finished steps). Instead the
+ * model is told exactly where it stopped and which steps remain.
+ */
+export function buildResumePrompt(original: string, tasks: Task[]): string {
+  const lines: string[] = [RESUME_MARKER, ""];
+  lines.push(
+    "The previous attempt was interrupted (connection lost or stopped) before finishing.",
+    "Continue the SAME request from where it stopped. Do not restart from the beginning and do not redo steps that are already done — their results are in the conversation above.",
+    "",
+  );
+  const done = tasks.filter((task) => task.status === "done");
+  const active = tasks.filter((task) => task.status === "active");
+  const todo = tasks.filter((task) => task.status === "todo");
+  if (done.length > 0) {
+    lines.push("Already completed (do not redo):");
+    done.forEach((task) => lines.push(`- [done] ${task.label}`));
+    lines.push("");
+  }
+  if (active.length > 0) {
+    lines.push("Interrupted step — start here:");
+    active.forEach((task) => lines.push(`- [active] ${task.label}`));
+    lines.push("");
+  }
+  if (todo.length > 0) {
+    lines.push("Still remaining after that:");
+    todo.forEach((task) => lines.push(`- [todo] ${task.label}`));
+    lines.push("");
+  }
+  if (tasks.length === 0) {
+    lines.push(
+      "No task list was recorded. Re-read the conversation above, check which steps already produced results, and continue with the next unfinished step.",
+      "",
+    );
+  }
+  lines.push(`Original request: ${original}`);
+  return lines.join("\n");
+}
+
 /* ------------------------------------------------------------------ */
 /* Hook                                                                */
 /* ------------------------------------------------------------------ */
@@ -300,8 +345,18 @@ export function useAgentChat({
   const [planReady, setPlanReady] = useState(false);
   /** Runtime notice such as a retry or an MCP server starting. */
   const [status, setStatus] = useState<string | null>(null);
+  /**
+   * Live image-generation progress (0–100) while an image job polls, else
+   * null. Rendered as the pulsing placeholder box in the transcript; kept
+   * apart from `status` so the percent lives in the box, not the status line.
+   */
+  const [imageProgress, setImageProgress] = useState<number | null>(null);
 
   const busyRef = useRef(false);
+  /** Latest task list, readable from event handlers without stale closures. */
+  const tasksRef = useRef<Task[]>(readChatSnapshot(paneId)?.tasks ?? []);
+  /** The user's own last prompt, kept apart from internal resume prompts. */
+  const basePromptRef = useRef<string | null>(null);
   const lastPrompt = useRef<string | null>(null);
   const lastAttachments = useRef<AgentAttachment[] | null>(null);
   const approvalRef = useRef<ApprovalRequest | null>(null);
@@ -341,6 +396,11 @@ export function useAgentChat({
   const setBusy = useCallback((value: boolean) => {
     busyRef.current = value;
     setBusyState(value);
+  }, []);
+
+  const updateTasks = useCallback((next: Task[]) => {
+    tasksRef.current = next;
+    setTasks(next);
   }, []);
 
   const setApprovals = useCallback((next: ApprovalRequest[]) => {
@@ -488,6 +548,7 @@ export function useAgentChat({
     assistantId.current = null;
     setCompacting(false);
     setStatus(null);
+    setImageProgress(null);
     setSubagents((current) =>
       current.some((agent) => agent.running)
         ? current.map((agent) =>
@@ -551,6 +612,8 @@ export function useAgentChat({
 
         case "textDelta": {
           turnText.current = true;
+          // Real content is streaming in; the generation placeholder is done.
+          setImageProgress(null);
           stopReasoning();
           const id = ensureAssistant();
           touch(id, (message) =>
@@ -580,7 +643,7 @@ export function useAgentChat({
             setPlanReady(false);
           }
           const todos = tasksFromToolInput(event.name, event.input);
-          if (todos) setTasks(todos);
+          if (todos) updateTasks(todos);
           const spec = buildEditSpec(event.name, event.input);
           if (spec) {
             const editId = nextMessageId("edit");
@@ -923,15 +986,39 @@ export function useAgentChat({
         }
 
         case "status": {
-          // The runtime tags its own transient-failure retries with `retry:`.
+          // The runtime tags its own transient-failure retries with
+          // `retry:<attempt>/<limit>[:<error>]`. They belong in the single
+          // live status line (error + attempt count, OpenCode-style) — never
+          // as repeated transcript notices.
           if (event.message.startsWith("retry:")) {
-            setStatus(t("agent.retrying"));
-            append({
-              id: nextMessageId("notice"),
-              kind: "notice",
-              textKey: "agent.retrying",
-              time: timeNow(),
-            });
+            setImageProgress(null);
+            const body = event.message.slice("retry:".length);
+            const match = body.match(/^(\d+)\/(\d+)(?::([\s\S]*))?$/);
+            if (match) {
+              const detail = match[3]?.trim();
+              setStatus(
+                [
+                  t("agent.retryAttempt", {
+                    attempt: Number(match[1]),
+                    limit: Number(match[2]),
+                  }),
+                  detail ? detail : null,
+                ]
+                  .filter(Boolean)
+                  .join(" — "),
+              );
+            } else {
+              setStatus(t("agent.retrying"));
+            }
+          } else if (event.message.startsWith("image-progress:")) {
+            // Live image-generation progress from the provider polling loop;
+            // drives the placeholder box in the transcript, not the status
+            // line, so the working indicator stays single.
+            const pct = Number.parseInt(event.message.slice("image-progress:".length), 10);
+            if (Number.isFinite(pct)) {
+              setStatus(null);
+              setImageProgress(Math.min(100, Math.max(0, pct)));
+            }
           } else if (event.message.startsWith("mcp:")) {
             // `mcp:<server>: <error>` — surface a skipped server instead of
             // failing silently, so a broken npx/network setup is diagnosable.
@@ -971,6 +1058,14 @@ export function useAgentChat({
 
           setUsage(event.usage);
           setStopReason(event.stopReason);
+          // Every task done means the list has served its purpose; clear it
+          // so a completed plan does not linger under the next conversation.
+          if (
+            tasksRef.current.length > 0 &&
+            tasksRef.current.every((task) => task.status === "done")
+          ) {
+            updateTasks([]);
+          }
           // A finished plan-mode turn produced the plan to approve.
           if (planModeRef.current) setPlanReady(true);
           setApprovals([]);
@@ -993,6 +1088,9 @@ export function useAgentChat({
           setApprovals([]);
           setQuestion(null);
           setBusy(false);
+          // Stopping mid-plan is resumable: keep the prompt so Retry
+          // continues from the current step instead of starting over.
+          setFailedPrompt(basePromptRef.current ?? lastPrompt.current);
           break;
         }
 
@@ -1012,7 +1110,7 @@ export function useAgentChat({
           setApprovals([]);
           setQuestion(null);
           setBusy(false);
-          setFailedPrompt(lastPrompt.current);
+          setFailedPrompt(basePromptRef.current ?? lastPrompt.current);
           break;
         }
 
@@ -1077,6 +1175,7 @@ export function useAgentChat({
       stopReasoning,
       t,
       touch,
+      updateTasks,
     ],
   );
 
@@ -1161,7 +1260,7 @@ export function useAgentChat({
       } catch (error) {
         setBusy(false);
         appendError(error);
-        setFailedPrompt(text);
+        setFailedPrompt(basePromptRef.current ?? text);
       }
     },
     [appendError, resetTurn, sessionId, setApprovals, setBusy],
@@ -1171,6 +1270,7 @@ export function useAgentChat({
     async (raw: string, attachments?: AgentAttachment[]) => {
       const text = raw.trim();
       if (!text) return;
+      basePromptRef.current = text;
 
       const id = nextMessageId("user");
       append({
@@ -1235,12 +1335,22 @@ export function useAgentChat({
 
   const retry = useCallback(() => {
     if (busyRef.current || !failedPrompt) return;
-    const prompt = failedPrompt;
-    void (async () => {
-      await rewind();
-      await runTurn(prompt, lastAttachments.current ?? undefined);
-    })();
-  }, [failedPrompt, rewind, runTurn]);
+    // Resume in place: keep the runtime history (original prompt + finished
+    // tool results) and send a continuation pointer at the current step.
+    // Rewinding here is what restarted the work from step one. Attachments
+    // are already in the history, so they are not sent again.
+    const original = basePromptRef.current ?? failedPrompt;
+    const prompt = original.startsWith(RESUME_MARKER)
+      ? original
+      : buildResumePrompt(original, tasksRef.current);
+    append({
+      id: nextMessageId("notice"),
+      kind: "notice",
+      textKey: "agent.resumeRetry",
+      time: timeNow(),
+    });
+    void runTurn(prompt);
+  }, [append, failedPrompt, runTurn]);
 
   const stop = useCallback(() => {
     void agentCancel(sessionId).catch((error) => appendError(error));
@@ -1350,6 +1460,7 @@ export function useAgentChat({
     tasks,
     busy,
     status,
+    imageProgress,
     approval,
     approvals,
     question,

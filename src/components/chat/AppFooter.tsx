@@ -1,4 +1,10 @@
-import { ClockCounterClockwise, GitBranch, Scroll } from "@phosphor-icons/react";
+import {
+  BatteryCharging,
+  ClockCounterClockwise,
+  GearSix,
+  GitBranch,
+  Scroll,
+} from "@phosphor-icons/react";
 import { useI18n } from "@/lib/i18n";
 import type { ChatStatus } from "@/lib/chat-status";
 import { cn } from "@/lib/utils";
@@ -11,6 +17,9 @@ type AppFooterProps = {
   status?: ChatStatus | null;
   onOpenSessions: () => void;
   onOpenLogs: () => void;
+  onOpenSettings?: () => void;
+  /** Enters power-saver mode; lives beside the settings gear. */
+  onTogglePowerSaver?: () => void;
 };
 
 function FooterIcon({
@@ -46,6 +55,8 @@ export function AppFooter({
   status,
   onOpenSessions,
   onOpenLogs,
+  onOpenSettings,
+  onTogglePowerSaver,
 }: AppFooterProps) {
   const { t } = useI18n();
 
@@ -124,6 +135,27 @@ export function AppFooter({
             {status.provider}
           </span>
         </span>
+      ) : null}
+
+      {onOpenSettings || onTogglePowerSaver ? (
+        <>
+          <span
+            className={cn("h-3 w-px shrink-0 bg-border", !status && "ms-auto")}
+            aria-hidden="true"
+          />
+          <div className="flex shrink-0 items-center gap-0.5">
+            {onTogglePowerSaver ? (
+              <FooterIcon label={t("power.enter")} onClick={onTogglePowerSaver}>
+                <BatteryCharging weight="regular" className="size-3.5" />
+              </FooterIcon>
+            ) : null}
+            {onOpenSettings ? (
+              <FooterIcon label={t("settings.open")} onClick={onOpenSettings}>
+                <GearSix weight="regular" className="size-3.5" />
+              </FooterIcon>
+            ) : null}
+          </div>
+        </>
       ) : null}
     </footer>
   );

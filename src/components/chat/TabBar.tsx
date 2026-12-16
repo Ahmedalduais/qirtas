@@ -59,6 +59,9 @@ export function TabBar({
   const [menu, setMenu] = useState<{ x: number; y: number; tabId: string } | null>(
     null,
   );
+  const [plusMenu, setPlusMenu] = useState<{ x: number; y: number } | null>(
+    null,
+  );
 
   // Tabs cover most of the title bar, so pressing one and pulling must move the
   // window (like other tabbed apps) while a plain click still switches tabs.
@@ -237,27 +240,17 @@ export function TabBar({
 
         <button
           type="button"
-          onClick={onNewChat}
-          title={t("tabs.newChat")}
-          aria-label={t("tabs.newChat")}
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            setPlusMenu({ x: rect.left, y: rect.bottom + 4 });
+          }}
+          aria-haspopup="menu"
+          aria-expanded={plusMenu !== null}
+          title={t("tabs.new")}
+          aria-label={t("tabs.new")}
           className="ms-0.5 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <Plus weight="bold" className="size-3.5" />
-        </button>
-      </div>
-
-      <div
-        data-tauri-drag-region
-        className="ms-0.5 flex shrink-0 items-center gap-0.5 border-s border-border/60 ps-1"
-      >
-        <button
-          type="button"
-          onClick={onNewTerminal}
-          title={t("tabs.newTerminal")}
-          aria-label={t("tabs.newTerminal")}
-          className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <TerminalWindow weight="regular" className="size-3.5" />
         </button>
       </div>
 
@@ -268,6 +261,29 @@ export function TabBar({
           label={t("tabs.menu")}
           items={menuItems(menu.tabId)}
           onClose={() => setMenu(null)}
+        />
+      ) : null}
+
+      {plusMenu ? (
+        <ContextMenu
+          x={plusMenu.x}
+          y={plusMenu.y}
+          label={t("tabs.new")}
+          items={[
+            {
+              id: "new-chat",
+              label: t("tabs.newChat"),
+              icon: <ChatCircleDots className="size-3" />,
+              onSelect: onNewChat,
+            },
+            {
+              id: "new-terminal",
+              label: t("tabs.newTerminal"),
+              icon: <TerminalWindow className="size-3" />,
+              onSelect: onNewTerminal,
+            },
+          ]}
+          onClose={() => setPlusMenu(null)}
         />
       ) : null}
     </div>

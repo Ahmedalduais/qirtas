@@ -10,12 +10,16 @@ import {
   isAgentPromptMode,
   isAgentScope,
   isAgentToolId,
+  isThinkingLevel,
+  thinkingBudgetForLevel,
+  thinkingLevelFromBudget,
   workingToolIds,
   type AgentPromptMode,
   type AgentScope,
   type AgentSettings,
   type AgentToolId,
   type PermissionPolicy,
+  type ThinkingLevel,
 } from "@/lib/agent-settings";
 import {
   DEFAULT_MEMORY_BACKEND,
@@ -48,6 +52,9 @@ export type AgentProfile = {
   maxTurns: number;
   maxTokens: number;
   temperature: number;
+  /** Named thinking depth (`off`/`low`/`medium`/`high`/`max`). */
+  thinkingLevel: ThinkingLevel;
+  /** Derived token budget kept for older runtimes and stored files. */
   thinkingBudget: number;
   autoCompact: boolean;
   compactThreshold: number;
@@ -102,8 +109,9 @@ const PREVIEW_GENERAL: AgentProfile = {
   maxTurns: 0,
   maxTokens: 8_192,
   temperature: 0.2,
-  // Always on. 4096 maps to Gemini's `medium` (its default for 3.8-flash) and
-  // stays below `maxTokens`, which Anthropic requires.
+  // Always on at `medium`: Gemini's default depth for 3.8-flash, and below
+  // `maxTokens`, which Anthropic requires.
+  thinkingLevel: "medium",
   thinkingBudget: 4096,
   autoCompact: true,
   compactThreshold: 0.8,
@@ -149,6 +157,7 @@ const PREVIEW_ARCHITECT: AgentProfile = {
   maxTurns: 40,
   maxTokens: 12_000,
   temperature: 0.2,
+  thinkingLevel: "off",
   thinkingBudget: 0,
   autoCompact: true,
   compactThreshold: 0.8,
@@ -256,7 +265,17 @@ export function normalizeProfile(value: unknown): AgentProfile | null {
     maxTurns: numberIn(record.maxTurns, 0, 500, 40),
     maxTokens: numberIn(record.maxTokens, 256, 500_000, 12_000),
     temperature: numberIn(record.temperature, 0, 2, 0.2),
-    thinkingBudget: numberIn(record.thinkingBudget, 0, 64_000, 0),
+    thinkingLevel: isThinkingLevel(record.thinkingLevel)
+      ? record.thinkingLevel
+      : thinkingLevelFromBudget(
+          numberIn(record.thinkingBudget, 0, 64_000, 0),
+        ),
+    thinkingBudget: isThinkingLevel(record.thinkingLevel)
+      ? thinkingBudgetForLevel(
+          record.thinkingLevel,
+          numberIn(record.maxTokens, 256, 500_000, 12_000),
+        )
+      : numberIn(record.thinkingBudget, 0, 64_000, 0),
     autoCompact: record.autoCompact !== false,
     compactThreshold: numberIn(record.compactThreshold, 0.4, 0.98, 0.8),
     mcpServers: Array.isArray(record.mcpServers)
@@ -493,6 +512,7 @@ export function profileToSettings(profile: AgentProfile): AgentSettings {
     maxTurns: profile.maxTurns,
     maxTokens: profile.maxTokens,
     temperature: profile.temperature,
+    thinkingLevel: profile.thinkingLevel,
     thinkingBudget: profile.thinkingBudget,
     autoCompact: profile.autoCompact,
     compactThreshold: profile.compactThreshold,
@@ -557,6 +577,7 @@ export const EMPTY_PROFILE_DEFAULTS = {
   maxTurns: 40,
   maxTokens: 12_000,
   temperature: 0.2,
+  thinkingLevel: "off" as ThinkingLevel,
   thinkingBudget: 0,
   autoCompact: true,
   compactThreshold: 0.8,

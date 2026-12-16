@@ -108,6 +108,10 @@ pub struct RuntimeConfig {
     pub temperature: Option<f32>,
     #[serde(default)]
     pub thinking_budget: Option<u32>,
+    /// Named depth (`off`/`low`/`medium`/`high`/`max`) for effort-style
+    /// providers. When present it wins over the legacy numeric budget.
+    #[serde(default)]
+    pub thinking_level: Option<String>,
     #[serde(default = "default_true")]
     pub auto_compact: bool,
     #[serde(default = "default_threshold")]
@@ -194,6 +198,7 @@ impl Default for RuntimeConfig {
             max_tokens: default_max_tokens(),
             temperature: None,
             thinking_budget: None,
+            thinking_level: None,
             auto_compact: true,
             compact_threshold: default_threshold(),
             system_prompt: String::new(),
@@ -888,7 +893,7 @@ fn agent_model(kind: &str, model: &str) -> String {
 /// Upstream capacity spikes (429/503) are worth retrying; a malformed request or
 /// a missing model is not.
 fn is_transient_failure(message: &str) -> bool {
-    const MARKERS: [&str; 7] = [
+    const MARKERS: [&str; 18] = [
         "429",
         "503",
         "unavailable",
@@ -896,6 +901,20 @@ fn is_transient_failure(message: &str) -> bool {
         "high demand",
         "overloaded",
         "try again later",
+        // Connection-level failures (DNS, refused, reset, timeouts): the
+        // provider is unreachable right now, not misconfigured — retrying
+        // with backoff is what other clients (OpenCode) do.
+        "error sending request",
+        "failed to connect",
+        "connection refused",
+        "connection reset",
+        "connection closed",
+        "timed out",
+        "timeout",
+        "dns error",
+        "name or service not known",
+        "network is unreachable",
+        "broken pipe",
     ];
     let lower = message.to_ascii_lowercase();
     MARKERS.iter().any(|marker| lower.contains(marker))
@@ -2570,11 +2589,36 @@ pub async fn agent_start(
                 if let Some(temperature) = config.temperature {
                     builder = builder.temperature(temperature.clamp(0.0, 2.0));
                 }
-                // Always forward the budget, including 0 ("thinking off"). The
-                // providers translate zero into their own off switch; dropping it
-                // would leave Gemini and reasoning models thinking by default.
-                if let Some(budget) = config.thinking_budget {
-                    builder = builder.thinking_budget(budget.min(64_000));
+                // Always forward the level/budget, including off (0 / "off").
+                // Providers translate that into their own off switch; dropping
+                // it would leave Gemini and reasoning models thinking by
+                // default. The named level drives effort-style providers
+                // (OpenAI-compatible, Grok, gateways) where a bare budget is
+                // silently ignored; the clamped budget serves the rest.
+                let ceiling = config
+                    .max_tokens
+                    .saturating_sub(1024)
+                    .max(256)
+                    .min(64_000);
+                if let Some(level) = config
+                    .thinking_level
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|level| !level.is_empty())
+                {
+                    builder = builder.thinking_level(level);
+                    let budget = config.thinking_budget.unwrap_or_else(|| {
+                        match level.to_ascii_lowercase().as_str() {
+                            "off" | "none" => 0,
+                            "low" | "minimal" | "min" => 1024,
+                            "high" => 8192,
+                            "max" | "maximum" | "xhigh" => 32768,
+                            _ => 4096,
+                        }
+                    });
+                    builder = builder.thinking_budget(budget.min(ceiling));
+                } else if let Some(budget) = config.thinking_budget {
+                    builder = builder.thinking_budget(budget.min(ceiling));
                 }
 
                 if let Some(path) = workspace {
@@ -2771,9 +2815,23 @@ pub async fn agent_start(
 
             if transient.is_some() {
                 retries += 1;
-                // Let the UI explain the pause, then back off: 2s, then 5s.
+                // Let the UI explain the pause (attempt count + the failure
+                // itself, in the single live status line), then back off:
+                // 2s, then 5s.
+                let detail: String = transient
+                    .as_deref()
+                    .unwrap_or("")
+                    .chars()
+                    .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+                    .take(140)
+                    .collect();
+                let detail = detail.trim();
                 sink.emit(AgentWireEvent::Status {
-                    message: format!("retry:{retries}/{RETRY_LIMIT}"),
+                    message: if detail.is_empty() {
+                        format!("retry:{retries}/{RETRY_LIMIT}")
+                    } else {
+                        format!("retry:{retries}/{RETRY_LIMIT}:{detail}")
+                    },
                 });
                 let seconds = if retries == 1 { 2 } else { 5 };
                 tokio::time::sleep(std::time::Duration::from_secs(seconds)).await;

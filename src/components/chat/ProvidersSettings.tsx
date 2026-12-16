@@ -22,6 +22,7 @@ import { useI18n, type TKey } from "@/lib/i18n";
 import {
   PROVIDER_DEFAULTS,
   fetchProviderModels,
+  isBuiltinProviderId,
   isKiloEndpoint,
   modelLooksCompatible,
   secretDelete,
@@ -32,6 +33,7 @@ import {
   type ModelValidation,
   type ProviderKind,
 } from "@/lib/providers";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Field,
   PrimaryButton,
@@ -73,9 +75,19 @@ const PROVIDER_KEYS: Record<ProviderKind, { label: TKey; icon: ReactNode }> = {
 
 export function ProvidersSettings() {
   const { t } = useI18n();
-  const { providers, updateProvider, defaultId, setDefaultId, secretsReady } =
-    useProviders();
-  const [selectedId, setSelectedId] = useState<ProviderKind>(defaultId);
+  const {
+    providers,
+    updateProvider,
+    addProvider,
+    removeProvider,
+    defaultId,
+    setDefaultId,
+    secretsReady,
+  } = useProviders();
+  const [selectedId, setSelectedId] = useState<string>(defaultId);
+  const [showAddMenu, setShowAddMenu] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const addMenuRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [showKey, setShowKey] = useState(false);
   const [test, setTest] = useState<TestState>({ state: "idle" });
@@ -88,6 +100,31 @@ export function ProvidersSettings() {
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!showAddMenu) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!addMenuRef.current?.contains(event.target as Node)) {
+        setShowAddMenu(false);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowAddMenu(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [showAddMenu]);
+
+  const handleAddProvider = (kind: ProviderKind) => {
+    const provider = addProvider(kind);
+    setShowAddMenu(false);
+    setSelectedId(provider.id);
+    setShowKey(false);
+  };
 
   const runFetch = async () => {
     const provider = selectedRef.current;
@@ -254,7 +291,9 @@ export function ProvidersSettings() {
                         active ? "text-foreground" : "text-foreground/80",
                       )}
                     >
-                      {t(icon.label)}
+                      {isBuiltinProviderId(provider.id)
+                        ? t(icon.label)
+                        : provider.name || t(icon.label)}
                     </span>
                     {defaultId === provider.id ? (
                       <Star
@@ -273,6 +312,43 @@ export function ProvidersSettings() {
               </button>
             );
           })}
+
+          <div ref={addMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setShowAddMenu((current) => !current)}
+              aria-expanded={showAddMenu}
+              aria-haspopup="menu"
+              title={t("providers.addHint")}
+              className="flex w-full items-center gap-2 rounded-xl border border-dashed border-border bg-card/20 p-2.5 text-start text-[calc(11.5px*var(--font-scale))] font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-card/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-border/60 bg-background">
+                <Plus weight="bold" className="size-3.5" />
+              </span>
+              {t("providers.add")}
+            </button>
+            {showAddMenu ? (
+              <div
+                role="menu"
+                className="absolute inset-x-0 top-full z-20 mt-1.5 overflow-hidden rounded-xl border border-border/70 bg-popover p-1 shadow-lg"
+              >
+                {(Object.keys(PROVIDER_KEYS) as ProviderKind[]).map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => handleAddProvider(kind)}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[calc(11px*var(--font-scale))] text-foreground/85 transition-colors hover:bg-muted hover:text-foreground"
+                  >
+                    <span className="grid size-6 shrink-0 place-items-center rounded-md border border-border/60 bg-background text-muted-foreground">
+                      {PROVIDER_KEYS[kind].icon}
+                    </span>
+                    {t(PROVIDER_KEYS[kind].label)}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
         </div>
 
         <div className="space-y-3.5 rounded-xl border border-border/60 bg-card/30 p-4">
@@ -283,7 +359,9 @@ export function ProvidersSettings() {
               </span>
               <div className="min-w-0">
                 <p className="truncate text-[calc(12.5px*var(--font-scale))] font-semibold">
-                  {t(meta.label)}
+                  {isBuiltinProviderId(selected.id)
+                    ? t(meta.label)
+                    : selected.name || t(meta.label)}
                 </p>
                 <p className="mt-0.5 truncate text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
                   {selected.kind === "custom"
@@ -308,6 +386,17 @@ export function ProvidersSettings() {
               <Star weight={isDefault ? "fill" : "regular"} className="size-3" />
               {isDefault ? t("providers.isDefault") : t("providers.makeDefault")}
             </button>
+            {!isBuiltinProviderId(selected.id) ? (
+              <button
+                type="button"
+                onClick={() => setDeleteOpen(true)}
+                title={t("providers.delete")}
+                aria-label={t("providers.delete")}
+                className="grid size-7 shrink-0 place-items-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-500"
+              >
+                <Trash className="size-3" />
+              </button>
+            ) : null}
           </div>
 
           <div className="grid gap-2.5 sm:grid-cols-2">
@@ -639,6 +728,21 @@ export function ProvidersSettings() {
           ) : null}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        title={t("providers.deleteTitle")}
+        description={t("providers.deleteDesc", { name: selected.name })}
+        confirmLabel={t("providers.delete")}
+        onClose={() => setDeleteOpen(false)}
+        onConfirm={() => {
+          const fallback =
+            providers.find((entry) => entry.id !== selected.id) ?? providers[0];
+          removeProvider(selected.id);
+          if (fallback) setSelectedId(fallback.id);
+          setDeleteOpen(false);
+        }}
+      />
     </div>
   );
 }

@@ -1073,7 +1073,6 @@ function Shell() {
             onCloseTabs={closeTabs}
             onNewChat={() => createSession("chat")}
             onNewTerminal={() => createSession("terminal")}
-            onPowerSaver={togglePowerSaver}
           />
         ) : (
           // The window chrome is hidden in power saver, so a thin strip keeps
@@ -1239,6 +1238,10 @@ function Shell() {
             status={chatStatus}
             onOpenSessions={() => setSessionsOpen(true)}
             onOpenLogs={openLogs}
+            onOpenSettings={() =>
+              window.dispatchEvent(new Event("cersei:open-settings"))
+            }
+            onTogglePowerSaver={togglePowerSaver}
           />
         ) : null}
 

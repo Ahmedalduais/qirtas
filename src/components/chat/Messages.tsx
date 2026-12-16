@@ -986,7 +986,6 @@ function WorkingRow({
   detail?: string;
   status?: string | null;
 }) {
-  const { t } = useI18n();
   return (
     <div
       role="status"
@@ -998,14 +997,63 @@ function WorkingRow({
       {detail ? (
         <span
           dir="ltr"
+          title={detail}
           className="min-w-0 truncate font-mono text-[calc(10.5px*var(--font-scale))] text-muted-foreground"
         >
           {detail}
         </span>
       ) : null}
-      <span className="ms-auto max-w-[45%] shrink-0 truncate font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground/60">
-        {status ?? t("chat.working")}
-      </span>
+      {/* One status line only: runtime notices (retry attempts with the
+          provider error, MCP failures…) follow the label inline instead of
+          repeating the working state faintly at the far edge. */}
+      {status ? (
+        <span
+          title={status}
+          className="min-w-0 truncate font-medium text-amber-700 dark:text-amber-400"
+        >
+          {status}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Placeholder shown while an image generation job polls: a box the size of
+ * the picture being generated, shimmering, with the completion percent
+ * centered. Replaced by the finished image when the turn's text arrives.
+ */
+function ImageGeneratingPlaceholder({ percent }: { percent: number }) {
+  const { t } = useI18n();
+  const pct = Math.min(100, Math.max(0, Math.round(percent)));
+  return (
+    <div role="status" aria-live="polite" className="animate-rise px-1 py-1">
+      <div className="relative flex aspect-square w-[min(440px,100%)] items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-muted/40">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 animate-pulse bg-gradient-to-br from-muted/10 via-muted/50 to-muted/10"
+        />
+        <div className="relative text-center">
+          <div
+            dir="ltr"
+            className="text-[calc(26px*var(--font-scale))] font-semibold leading-none text-foreground/85"
+          >
+            {pct}%
+          </div>
+          <div className="mt-1.5 text-[calc(11px*var(--font-scale))] text-muted-foreground">
+            {t("agent.imageGeneratingLabel")}
+          </div>
+        </div>
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-1 bg-border/60"
+        >
+          <div
+            className="h-full bg-foreground/70 transition-[width] duration-500"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      </div>
     </div>
   );
 }
@@ -1051,6 +1099,8 @@ type MessageListProps = {
   busy?: boolean;
   /** Runtime notice for the live status line (retry, MCP startup…). */
   status?: string | null;
+  /** Image-generation progress percent while a job polls, else null. */
+  imageProgress?: number | null;
   onSuggestion: (key: TKey) => void;
   /** Re-runs a turn; the button sits under each finished reply. */
   onRegenerate?: (prompt: string) => void;
@@ -1104,6 +1154,7 @@ export function MessageList({
   paneId,
   busy = false,
   status = null,
+  imageProgress = null,
   onSuggestion,
   onRegenerate,
 }: MessageListProps) {
@@ -1501,6 +1552,10 @@ export function MessageList({
                 detail={workingDetail}
                 status={status}
               />
+            ) : null}
+
+            {imageProgress !== null ? (
+              <ImageGeneratingPlaceholder percent={imageProgress} />
             ) : null}
           </div>
         )}

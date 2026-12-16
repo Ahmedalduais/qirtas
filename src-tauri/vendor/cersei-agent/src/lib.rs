@@ -75,6 +75,9 @@ pub struct Agent {
     max_tokens: u32,
     temperature: Option<f32>,
     thinking_budget: Option<u32>,
+    /// Named depth (`off`/`low`/`medium`/`high`/`max`) for effort-style
+    /// providers; the budget above serves budget-style ones.
+    thinking_level: Option<String>,
     working_dir: PathBuf,
     permission_policy: Arc<dyn PermissionPolicy>,
     memory: Option<Arc<dyn Memory>>,
@@ -251,6 +254,7 @@ pub struct AgentBuilder {
     max_tokens: u32,
     temperature: Option<f32>,
     thinking_budget: Option<u32>,
+    thinking_level: Option<String>,
     seed_usage: Option<Usage>,
     working_dir: Option<PathBuf>,
     permission_policy: Option<Arc<dyn PermissionPolicy>>,
@@ -285,6 +289,7 @@ impl Default for AgentBuilder {
             max_tokens: 16384,
             temperature: None,
             thinking_budget: None,
+            thinking_level: None,
             seed_usage: None,
             working_dir: None,
             permission_policy: None,
@@ -365,6 +370,22 @@ impl AgentBuilder {
 
     pub fn thinking_budget(mut self, tokens: u32) -> Self {
         self.thinking_budget = Some(tokens);
+        self
+    }
+
+    /// Named thinking depth (`low`/`medium`/`high`/`max`/`off`). Effort-style
+    /// providers receive this as `reasoning_effort`; setting it also fills
+    /// the token budget for budget-style providers.
+    pub fn thinking_level(mut self, level: impl Into<String>) -> Self {
+        let level = level.into().to_ascii_lowercase();
+        self.thinking_budget = Some(match level.as_str() {
+            "off" | "none" => 0,
+            "low" | "minimal" | "min" => 1024,
+            "high" => 8192,
+            "max" | "maximum" | "xhigh" => 32768,
+            _ => 4096,
+        });
+        self.thinking_level = Some(level);
         self
     }
 
@@ -504,6 +525,7 @@ impl AgentBuilder {
             max_tokens: self.max_tokens,
             temperature: self.temperature,
             thinking_budget: self.thinking_budget,
+            thinking_level: self.thinking_level,
             working_dir,
             permission_policy: self.permission_policy.unwrap_or_else(|| Arc::new(AllowAll)),
             memory: self.memory,

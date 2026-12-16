@@ -1,6 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { AgentSettings } from "@/lib/agent-settings";
+import {
+  thinkingBudgetForLevel,
+  type AgentSettings,
+  type ThinkingLevel,
+} from "@/lib/agent-settings";
 import { skillPreferences, mcpPreferences, type McpServerInput } from "@/lib/mcp";
 import { readMemoryPreferences, type MemoryBackend } from "@/lib/memory";
 import { normalizeModelId, type Provider } from "@/lib/providers";
@@ -173,6 +177,8 @@ export type AgentRuntimeConfig = {
   maxTurns: number;
   maxTokens: number;
   temperature?: number;
+  /** Named thinking depth sent to effort-style providers. */
+  thinkingLevel?: ThinkingLevel;
   thinkingBudget?: number;
   autoCompact: boolean;
   compactThreshold: number;
@@ -354,7 +360,11 @@ export function runtimeConfigFrom(
     maxTurns: settings.maxTurns,
     maxTokens: settings.maxTokens,
     temperature: settings.temperature,
-    thinkingBudget: settings.thinkingBudget,
+    thinkingLevel: settings.thinkingLevel,
+    thinkingBudget: thinkingBudgetForLevel(
+      settings.thinkingLevel,
+      settings.maxTokens,
+    ),
     autoCompact: settings.autoCompact,
     compactThreshold: settings.compactThreshold,
     systemPrompt: settings.systemPrompt,

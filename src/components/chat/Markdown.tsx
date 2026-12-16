@@ -1,11 +1,19 @@
-import { Fragment, useMemo, useState } from "react";
-import { Check, Copy } from "@phosphor-icons/react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { ArrowSquareOut, Check, Copy, DownloadSimple, X } from "@phosphor-icons/react";
 import { highlight } from "@/lib/highlight";
 import { parseBlocks, parseInline, type InlineNode } from "@/lib/markdown";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-function Inline({ nodes }: { nodes: InlineNode[] }) {
+function Inline({
+  nodes,
+  onImageOpen,
+}: {
+  nodes: InlineNode[];
+  /** Opens a chat image in the full-screen viewer. */
+  onImageOpen?: (src: string, alt: string) => void;
+}) {
   return (
     <>
       {nodes.map((node, index) => {
@@ -23,19 +31,19 @@ function Inline({ nodes }: { nodes: InlineNode[] }) {
           case "strong":
             return (
               <strong key={index} className="font-semibold text-foreground">
-                <Inline nodes={node.children} />
+                <Inline nodes={node.children} onImageOpen={onImageOpen} />
               </strong>
             );
           case "em":
             return (
               <em key={index}>
-                <Inline nodes={node.children} />
+                <Inline nodes={node.children} onImageOpen={onImageOpen} />
               </em>
             );
           case "del":
             return (
               <del key={index} className="text-muted-foreground">
-                <Inline nodes={node.children} />
+                <Inline nodes={node.children} onImageOpen={onImageOpen} />
               </del>
             );
           case "link":
@@ -47,14 +55,180 @@ function Inline({ nodes }: { nodes: InlineNode[] }) {
                 rel="noreferrer noopener"
                 className="text-sky-700 underline decoration-sky-500/40 underline-offset-2 hover:decoration-sky-500 dark:text-sky-400"
               >
-                <Inline nodes={node.children} />
+                <Inline nodes={node.children} onImageOpen={onImageOpen} />
               </a>
+            );
+          case "image":
+            return node.href ? (
+              <span key={index} className="my-2 block first:mt-0 last:mb-0">
+                <img
+                  src={node.href}
+                  alt={node.alt}
+                  title={node.alt || undefined}
+                  loading="lazy"
+                  dir="ltr"
+                  referrerPolicy="no-referrer"
+                  onClick={() => onImageOpen?.(node.href, node.alt)}
+                  onError={() =>
+                    console.error(
+                      "[image] failed to load (alt):",
+                      node.alt,
+                      "src kind:",
+                      node.href.startsWith("data:")
+                        ? `inline data URL (${node.href.length} chars)`
+                        : node.href.split(/[?#]/)[0],
+                    )
+                  }
+                  className="block max-h-[440px] w-auto max-w-full cursor-zoom-in rounded-lg border border-border/70 object-contain transition hover:brightness-105"
+                />
+              </span>
+            ) : (
+              <Fragment key={index} />
             );
           default:
             return <Fragment key={index}>{node.text}</Fragment>;
         }
       })}
     </>
+  );
+}
+
+/** Download filename for a generated image: slug of the prompt + real ext. */
+function imageFileName(src: string, alt: string): string {
+  let ext = "png";
+  const dataMime = /^data:image\/([a-z0-9.+-]+)/i.exec(src)?.[1];
+  if (dataMime) {
+    ext = dataMime === "jpeg" ? "jpg" : dataMime === "svg+xml" ? "svg" : dataMime;
+  } else {
+    const fromPath = /\.([a-z0-9]{2,5})(?:[?#]|$)/i.exec(src.split(/[?#]/)[0])?.[1];
+    if (fromPath) ext = fromPath.toLowerCase();
+  }
+  const slug = alt
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return `${slug || "generated-image"}.${ext}`;
+}
+
+async function imageBlob(src: string): Promise<Blob> {
+  const response = await fetch(src);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.blob();
+}
+
+/** Saves a chat image to disk (data URLs become a blob first). */
+async function saveChatImage(src: string, alt: string): Promise<void> {
+  try {
+    const blob = await imageBlob(src);
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = imageFileName(src, alt);
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch {
+    window.open(src, "_blank", "noopener");
+  }
+}
+
+/** Opens a chat image in a new browser tab (blob URL for data: sources). */
+async function openChatImageTab(src: string): Promise<void> {
+  try {
+    const blob = await imageBlob(src);
+    const url = URL.createObjectURL(blob);
+    window.open(url, "_blank", "noopener");
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch {
+    window.open(src, "_blank", "noopener");
+  }
+}
+
+/**
+ * Full-screen image viewer opened from a chat image: the picture at full
+ * size with download / open-in-new-tab / close actions. Portal-rendered so
+ * ancestor transforms (rise animations) cannot clip the fixed overlay.
+ */
+function ImageViewer({
+  src,
+  alt,
+  onClose,
+}: {
+  src: string;
+  alt: string;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const actionClass =
+    "flex shrink-0 items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 py-1.5 text-[calc(11px*var(--font-scale))] text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/60";
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={alt || undefined}
+      className="fixed inset-0 z-[200] flex flex-col bg-black/90 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="flex items-center gap-2 px-3 py-2"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <span
+          dir="auto"
+          title={alt || undefined}
+          className="min-w-0 flex-1 truncate text-[calc(12px*var(--font-scale))] text-white/85"
+        >
+          {alt}
+        </span>
+        <button
+          type="button"
+          className={actionClass}
+          onClick={() => void saveChatImage(src, alt)}
+        >
+          <DownloadSimple className="size-3.5" />
+          {t("agent.imageDownload")}
+        </button>
+        <button
+          type="button"
+          className={actionClass}
+          onClick={() => void openChatImageTab(src)}
+        >
+          <ArrowSquareOut className="size-3.5" />
+          {t("agent.imageOpenTab")}
+        </button>
+        <button
+          type="button"
+          className={actionClass}
+          aria-label={t("common.close")}
+          title={t("common.close")}
+          onClick={onClose}
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
+      <div className="flex min-h-0 flex-1 items-center justify-center p-3 pt-0">
+        <img
+          src={src}
+          alt={alt}
+          dir="ltr"
+          referrerPolicy="no-referrer"
+          className="max-h-full max-w-full rounded-md object-contain"
+          onClick={(event) => event.stopPropagation()}
+        />
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -121,6 +295,8 @@ type MarkdownProps = {
 
 export function Markdown({ text, streaming }: MarkdownProps) {
   const blocks = useMemo(() => parseBlocks(text), [text]);
+  const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
+  const openImage = (src: string, alt: string) => setViewer({ src, alt });
 
   return (
     <div className="break-words text-[calc(13.5px*var(--font-scale))] leading-7 text-foreground">
@@ -142,7 +318,7 @@ export function Markdown({ text, streaming }: MarkdownProps) {
                   size,
                 )}
               >
-                <Inline nodes={parseInline(block.text)} />
+                <Inline nodes={parseInline(block.text)} onImageOpen={openImage} />
               </p>
             );
           }
@@ -162,7 +338,7 @@ export function Markdown({ text, streaming }: MarkdownProps) {
               >
                 {block.items.map((item, itemIndex) => (
                   <li key={itemIndex} className="ps-0.5">
-                    <Inline nodes={parseInline(item)} />
+                    <Inline nodes={parseInline(item)} onImageOpen={openImage} />
                   </li>
                 ))}
               </List>
@@ -175,7 +351,7 @@ export function Markdown({ text, streaming }: MarkdownProps) {
                 dir="auto"
                 className="my-2 border-s-2 border-border ps-3 text-muted-foreground"
               >
-                <Inline nodes={parseInline(block.text)} />
+                <Inline nodes={parseInline(block.text)} onImageOpen={openImage} />
               </blockquote>
             );
           case "table":
@@ -189,7 +365,7 @@ export function Markdown({ text, streaming }: MarkdownProps) {
                           key={cellIndex}
                           className="px-2 py-1 text-start font-semibold text-foreground"
                         >
-                          <Inline nodes={parseInline(cell)} />
+                          <Inline nodes={parseInline(cell)} onImageOpen={openImage} />
                         </th>
                       ))}
                     </tr>
@@ -203,7 +379,7 @@ export function Markdown({ text, streaming }: MarkdownProps) {
                             dir="auto"
                             className="px-2 py-1 align-top text-foreground/90"
                           >
-                            <Inline nodes={parseInline(cell)} />
+                            <Inline nodes={parseInline(cell)} onImageOpen={openImage} />
                           </td>
                         ))}
                       </tr>
@@ -217,7 +393,7 @@ export function Markdown({ text, streaming }: MarkdownProps) {
           default:
             return (
               <p key={index} dir="auto" className="my-1.5 first:mt-0 last:mb-0">
-                <Inline nodes={parseInline(block.text)} />
+                <Inline nodes={parseInline(block.text)} onImageOpen={openImage} />
               </p>
             );
         }
@@ -226,6 +402,13 @@ export function Markdown({ text, streaming }: MarkdownProps) {
         <span
           aria-hidden="true"
           className="ms-0.5 inline-block h-3.5 w-[3px] animate-pulse rounded-sm bg-foreground/60 align-middle"
+        />
+      ) : null}
+      {viewer ? (
+        <ImageViewer
+          src={viewer.src}
+          alt={viewer.alt}
+          onClose={() => setViewer(null)}
         />
       ) : null}
     </div>

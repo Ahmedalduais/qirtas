@@ -12,8 +12,11 @@ import {
   AGENT_TOOL_COUNT,
   AGENT_TOOL_GROUPS,
   agentToolLabelKey,
+  THINKING_LEVELS,
+  thinkingBudgetForLevel,
   useAgentSettings,
   type PermissionPolicy,
+  type ThinkingLevel,
 } from "@/lib/agent-settings";
 import {
   CheckRow,
@@ -25,6 +28,14 @@ import {
 } from "@/components/chat/settings/controls";
 import { cn } from "@/lib/utils";
 import { MemorySettings } from "@/components/chat/settings/MemorySettings";
+
+const THINKING_LEVEL_LABELS: Record<ThinkingLevel, TKey> = {
+  off: "agents.thinkingOff",
+  low: "agents.thinkingLow",
+  medium: "agents.thinkingMedium",
+  high: "agents.thinkingHigh",
+  max: "agents.thinkingMax",
+};
 
 const PERMISSIONS: { id: PermissionPolicy; label: TKey; hint: TKey }[] = [
   { id: "ask", label: "agent.perm.ask", hint: "agent.perm.askHint" },
@@ -200,21 +211,40 @@ export function AgentSettings({ workspacePath = "" }: { workspacePath?: string }
 
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <Field label={t("agent.thinking")} hint={t("agent.thinkingHint")}>
-            <input
-              type="number"
-              min={0}
-              max={64000}
-              step={500}
-              value={settings.thinkingBudget}
-              onChange={(event) => {
-                const value = Number(event.target.value);
-                if (Number.isFinite(value))
-                  update({
-                    thinkingBudget: Math.min(64_000, Math.max(0, value)),
-                  });
-              }}
-              className={cn(inputClass, "font-mono tabular-nums")}
-            />
+            <div
+              role="radiogroup"
+              aria-label={t("agent.thinking")}
+              className="grid grid-cols-5 gap-1"
+            >
+              {THINKING_LEVELS.map((level) => {
+                const selected = settings.thinkingLevel === level;
+                return (
+                  <button
+                    key={level}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() =>
+                      update({
+                        thinkingLevel: level,
+                        thinkingBudget: thinkingBudgetForLevel(
+                          level,
+                          settings.maxTokens,
+                        ),
+                      })
+                    }
+                    className={cn(
+                      "rounded-md border px-1.5 py-1.5 text-center text-[calc(10.5px*var(--font-scale))] font-medium transition-colors",
+                      selected
+                        ? "border-foreground/30 bg-muted/80 text-foreground"
+                        : "border-border bg-card text-muted-foreground hover:bg-muted/40 hover:text-foreground",
+                    )}
+                  >
+                    {t(THINKING_LEVEL_LABELS[level])}
+                  </button>
+                );
+              })}
+            </div>
           </Field>
 
           <div className="rounded-md border border-border/70 bg-card p-2.5">

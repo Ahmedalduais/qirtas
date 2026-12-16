@@ -35,7 +35,6 @@ import {
   fetchProviderModels,
   modelLooksCompatible,
   useProviders,
-  type ProviderKind,
 } from "@/lib/providers";
 
 type AgentChatViewProps = {
@@ -123,7 +122,9 @@ export function AgentChatView({
   // A profile can pin its own provider and model. Built-ins cannot be saved,
   // so they keep using the global default; the composer picker edits that.
   const pinnedProvider = profile.provider
-    ? providers.find((entry) => entry.kind === profile.provider)
+    ? (providers.find((entry) => entry.id === profile.provider) ??
+      // Profiles saved before instance ids stored the kind instead.
+      providers.find((entry) => entry.kind === profile.provider))
     : undefined;
   const provider = pinnedProvider ?? defaultProvider;
   const effectiveProvider = useMemo(
@@ -152,12 +153,12 @@ export function AgentChatView({
   const modelName = effectiveProvider.model || chat.modelName || provider.name;
 
   /** Persists a profile pin, or the global default for an immutable built-in. */
-  const pinProvider = (kind: string) => {
+  const pinProvider = (id: string) => {
     if (profile.builtin) {
-      setDefaultId(kind as ProviderKind);
+      setDefaultId(id);
       return;
     }
-    void save({ ...profile, provider: kind });
+    void save({ ...profile, provider: id });
   };
   const pinModel = (model: string) => {
     if (profile.builtin) {
@@ -324,6 +325,7 @@ export function AgentChatView({
         paneId={tabId}
         busy={chat.busy}
         status={chat.status}
+        imageProgress={chat.imageProgress}
         onSuggestion={handleSuggestion}
         onRegenerate={() => chat.regenerate()}
       />
@@ -355,7 +357,8 @@ export function AgentChatView({
             </div>
           ) : null}
 
-          {chat.tasks.length > 0 ? (
+          {chat.tasks.length > 0 &&
+          (chat.busy || chat.tasks.some((task) => task.status !== "done")) ? (
             <div className={minimal ? "mb-1" : "mb-2"}>
               <TasksPanel
                 tasks={chat.tasks}

@@ -9,7 +9,8 @@ export type ProviderHeader = {
 };
 
 export type Provider = {
-  id: ProviderKind;
+  /** Unique instance id. Built-ins use their kind; added providers get a unique id. */
+  id: string;
   kind: ProviderKind;
   name: string;
   baseUrl: string;
@@ -79,9 +80,9 @@ const DEFAULT_KEY = "cersei-default-provider";
 const isTauri =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-function defaults(): Provider[] {
-  return PROVIDER_ORDER.map((kind) => ({
-    id: kind,
+function defaultProvider(kind: ProviderKind, id: string = kind): Provider {
+  return {
+    id,
     kind,
     name: PROVIDER_DEFAULTS[kind].name,
     baseUrl: PROVIDER_DEFAULTS[kind].baseUrl,
@@ -91,7 +92,85 @@ function defaults(): Provider[] {
     freeModels: [],
     headers: [],
     secure: false,
-  }));
+  };
+}
+
+function defaults(): Provider[] {
+  return PROVIDER_ORDER.map((kind) => defaultProvider(kind));
+}
+
+function isProviderKind(value: unknown): value is ProviderKind {
+  return (
+    typeof value === "string" &&
+    (PROVIDER_ORDER as string[]).includes(value)
+  );
+}
+
+function uniqueProviderId(kind: ProviderKind): string {
+  const suffix =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${kind}-${suffix}`;
+}
+
+/** True for the five built-in slots, which cannot be removed. */
+export function isBuiltinProviderId(id: string): boolean {
+  return (PROVIDER_ORDER as string[]).includes(id);
+}
+
+function normalizeSavedProvider(
+  base: Provider,
+  saved: Partial<Provider>,
+  id: string,
+): Provider {
+  const merged: Provider = {
+    ...base,
+    id,
+    name: typeof saved.name === "string" ? saved.name : base.name,
+    baseUrl:
+      typeof saved.baseUrl === "string" ? saved.baseUrl : base.baseUrl,
+    apiKey:
+      typeof saved.apiKey === "string" && saved.apiKey
+        ? saved.apiKey
+        : base.apiKey,
+    model:
+      typeof saved.model === "string" && saved.model
+        ? saved.model
+        : base.model,
+    models: Array.isArray(saved.models)
+      ? saved.models.filter(
+          (model): model is string => typeof model === "string",
+        )
+      : [],
+    freeModels: Array.isArray(saved.freeModels)
+      ? saved.freeModels.filter(
+          (model): model is string => typeof model === "string",
+        )
+      : [],
+    headers: Array.isArray(saved.headers)
+      ? saved.headers
+          .filter(
+            (header): header is ProviderHeader =>
+              Boolean(header) &&
+              typeof header.name === "string" &&
+              typeof header.value === "string",
+          )
+          .map((header) => ({ name: header.name, value: header.value }))
+      : [],
+    secure: saved.secure === true,
+  };
+
+  // The shared `anonymous` key cannot call paid routes, so a saved
+  // catalogue is cleaned on load. A real Kilo key keeps its whole list.
+  if (usesSharedKiloKey(merged)) {
+    merged.models = filterProviderModels(merged, merged.models);
+    if (merged.model && !merged.models.includes(merged.model)) {
+      merged.model = merged.models[0] ?? "";
+    }
+  }
+
+  return merged;
 }
 
 export function loadProviders(): Provider[] {
@@ -104,58 +183,47 @@ export function loadProviders(): Provider[] {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return fallback;
 
-    return fallback.map((base) => {
-      const saved = (parsed as Partial<Provider>[]).find(
-        (entry) => entry?.id === base.id,
+    const savedList = parsed.filter(
+      (entry): entry is Partial<Provider> =>
+        Boolean(entry) && typeof entry === "object",
+    );
+    const used = new Set<Partial<Provider>>();
+    const usedIds = new Set<string>();
+
+    // Built-in slots first (id === kind), merged from the first saved entry
+    // of that kind. Legacy storage only ever had these five.
+    const providers: Provider[] = PROVIDER_ORDER.map((kind) => {
+      const base = defaultProvider(kind);
+      const saved = savedList.find(
+        (entry) =>
+          !used.has(entry) &&
+          entry.kind === kind &&
+          (entry.id === kind || typeof entry.id !== "string" || !entry.id),
       );
       if (!saved) return base;
-      const merged: Provider = {
-        ...base,
-        name: typeof saved.name === "string" ? saved.name : base.name,
-        baseUrl:
-          typeof saved.baseUrl === "string" ? saved.baseUrl : base.baseUrl,
-        apiKey:
-          typeof saved.apiKey === "string" && saved.apiKey
-            ? saved.apiKey
-            : base.apiKey,
-        model:
-          typeof saved.model === "string" && saved.model
-            ? saved.model
-            : base.model,
-        models: Array.isArray(saved.models)
-          ? saved.models.filter(
-              (model): model is string => typeof model === "string",
-            )
-          : [],
-        freeModels: Array.isArray(saved.freeModels)
-          ? saved.freeModels.filter(
-              (model): model is string => typeof model === "string",
-            )
-          : [],
-        headers: Array.isArray(saved.headers)
-          ? saved.headers
-              .filter(
-                (header): header is ProviderHeader =>
-                  Boolean(header) &&
-                  typeof header.name === "string" &&
-                  typeof header.value === "string",
-              )
-              .map((header) => ({ name: header.name, value: header.value }))
-          : [],
-        secure: saved.secure === true,
-      };
-
-      // The shared `anonymous` key cannot call paid routes, so a saved
-      // catalogue is cleaned on load. A real Kilo key keeps its whole list.
-      if (usesSharedKiloKey(merged)) {
-        merged.models = filterProviderModels(merged, merged.models);
-        if (merged.model && !merged.models.includes(merged.model)) {
-          merged.model = merged.models[0] ?? "";
-        }
-      }
-
-      return merged;
+      used.add(saved);
+      usedIds.add(kind);
+      return normalizeSavedProvider(base, saved, kind);
     });
+
+    // Every remaining saved entry is an added provider instance: keep it with
+    // its own unique id so several providers of the same kind can coexist.
+    for (const saved of savedList) {
+      if (used.has(saved) || !isProviderKind(saved.kind)) continue;
+      const kind = saved.kind;
+      let id =
+        typeof saved.id === "string" && saved.id.trim()
+          ? saved.id.trim()
+          : "";
+      if (!id || usedIds.has(id)) id = uniqueProviderId(kind);
+      used.add(saved);
+      usedIds.add(id);
+      providers.push(
+        normalizeSavedProvider(defaultProvider(kind, id), saved, id),
+      );
+    }
+
+    return providers;
   } catch {
     return fallback;
   }
@@ -173,12 +241,13 @@ export function saveProviders(providers: Provider[]) {
   }
 }
 
-function loadDefaultId(): ProviderKind {
+function loadDefaultId(providers: Provider[]): string {
   if (typeof window === "undefined") return "google";
   const raw = window.localStorage.getItem(DEFAULT_KEY);
-  return PROVIDER_ORDER.includes(raw as ProviderKind)
-    ? (raw as ProviderKind)
-    : "google";
+  if (raw && providers.some((provider) => provider.id === raw)) return raw;
+  // Legacy values were kind names, which are also the built-in ids.
+  if (raw && isProviderKind(raw)) return raw;
+  return providers[0]?.id ?? "google";
 }
 
 /* ------------------------------------------------------------------ */
@@ -189,9 +258,9 @@ async function invokeSecret<T>(command: string, args: Record<string, unknown>) {
   return invoke<T>(command, args);
 }
 
-const accountFor = (id: ProviderKind) => `provider:${id}`;
+const accountFor = (id: string) => `provider:${id}`;
 
-export async function secretSet(id: ProviderKind, secret: string) {
+export async function secretSet(id: string, secret: string) {
   if (!isTauri) return false;
   try {
     await invokeSecret("secret_set", { account: accountFor(id), secret });
@@ -201,7 +270,7 @@ export async function secretSet(id: ProviderKind, secret: string) {
   }
 }
 
-export async function secretGet(id: ProviderKind) {
+export async function secretGet(id: string) {
   if (!isTauri) return null;
   try {
     return await invokeSecret<string | null>("secret_get", {
@@ -212,7 +281,7 @@ export async function secretGet(id: ProviderKind) {
   }
 }
 
-export async function secretDelete(id: ProviderKind) {
+export async function secretDelete(id: string) {
   if (!isTauri) return false;
   try {
     await invokeSecret("secret_delete", { account: accountFor(id) });
@@ -246,13 +315,15 @@ export async function secretsAvailable() {
  */
 type ProviderState = {
   providers: Provider[];
-  defaultId: ProviderKind;
+  defaultId: string;
   secretsReady: boolean;
 };
 
+const initialProviders = loadProviders();
+
 let providerState: ProviderState = {
-  providers: loadProviders(),
-  defaultId: loadDefaultId(),
+  providers: initialProviders,
+  defaultId: loadDefaultId(initialProviders),
   secretsReady: false,
 };
 
@@ -295,10 +366,13 @@ function hydrateSecrets() {
     if (!available) return;
 
     const entries = await Promise.all(
-      PROVIDER_ORDER.map(async (id) => [id, await secretGet(id)] as const),
+      providerState.providers.map(
+        async (provider) =>
+          [provider.id, await secretGet(provider.id)] as const,
+      ),
     );
     const found = new Map(
-      entries.filter((entry): entry is readonly [ProviderKind, string] =>
+      entries.filter((entry): entry is readonly [string, string] =>
         Boolean(entry[1]),
       ),
     );
@@ -345,7 +419,7 @@ export function useProviders() {
   }, [state.providers, state.secretsReady]);
 
   const updateProvider = useCallback(
-    (id: ProviderKind, patch: Partial<Omit<Provider, "id" | "kind">>) => {
+    (id: string, patch: Partial<Omit<Provider, "id" | "kind">>) => {
       setProviderState({
         providers: providerState.providers.map((provider) =>
           provider.id === id ? { ...provider, ...patch } : provider,
@@ -355,13 +429,47 @@ export function useProviders() {
     [],
   );
 
-  const setDefaultId = useCallback((id: ProviderKind) => {
+  const addProvider = useCallback((kind: ProviderKind): Provider => {
+    const existing = providerState.providers.filter(
+      (provider) => provider.kind === kind,
+    );
+    const base = defaultProvider(kind, uniqueProviderId(kind));
+    const provider: Provider = {
+      ...base,
+      name:
+        existing.length > 0
+          ? `${base.name} ${existing.length + 1}`
+          : base.name,
+    };
+    setProviderState({ providers: [...providerState.providers, provider] });
+    return provider;
+  }, []);
+
+  const removeProvider = useCallback((id: string) => {
+    // The five built-in slots always stay; only added instances can go.
+    if (isBuiltinProviderId(id)) return;
+    const providers = providerState.providers.filter(
+      (provider) => provider.id !== id,
+    );
+    if (providers.length === providerState.providers.length) return;
+    void secretDelete(id);
+    setProviderState({
+      providers,
+      ...(providerState.defaultId === id
+        ? { defaultId: providers[0]?.id ?? "google" }
+        : {}),
+    });
+  }, []);
+
+  const setDefaultId = useCallback((id: string) => {
     setProviderState({ defaultId: id });
   }, []);
 
   return {
     providers: state.providers,
     updateProvider,
+    addProvider,
+    removeProvider,
     defaultId: state.defaultId,
     setDefaultId,
     secretsReady: state.secretsReady,

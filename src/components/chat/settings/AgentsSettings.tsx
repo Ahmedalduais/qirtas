@@ -20,8 +20,11 @@ import {
 import {
   AGENT_TOOL_GROUPS,
   agentToolLabelKey,
+  THINKING_LEVEL_BUDGETS,
+  thinkingBudgetForLevel,
   type AgentScope,
   type PermissionPolicy,
+  type ThinkingLevel,
 } from "@/lib/agent-settings";
 import {
   EMPTY_PROFILE_DEFAULTS,
@@ -61,6 +64,22 @@ const PERMISSIONS: { id: PermissionPolicy; label: TKey; hint: TKey }[] = [
     label: "agent.perm.denyAll",
     hint: "agent.perm.denyAllHint",
   },
+];
+
+const THINKING_LEVEL_OPTIONS: {
+  id: ThinkingLevel;
+  label: TKey;
+  hint: TKey;
+}[] = [
+  { id: "off", label: "agents.thinkingOff", hint: "agents.thinkingOffDesc" },
+  { id: "low", label: "agents.thinkingLow", hint: "agents.thinkingLowDesc" },
+  {
+    id: "medium",
+    label: "agents.thinkingMedium",
+    hint: "agents.thinkingMediumDesc",
+  },
+  { id: "high", label: "agents.thinkingHigh", hint: "agents.thinkingHighDesc" },
+  { id: "max", label: "agents.thinkingMax", hint: "agents.thinkingMaxDesc" },
 ];
 
 type AgentTabId =
@@ -341,6 +360,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
         maxTurns: EMPTY_PROFILE_DEFAULTS.maxTurns,
         maxTokens: EMPTY_PROFILE_DEFAULTS.maxTokens,
         temperature: EMPTY_PROFILE_DEFAULTS.temperature,
+        thinkingLevel: EMPTY_PROFILE_DEFAULTS.thinkingLevel,
         thinkingBudget: EMPTY_PROFILE_DEFAULTS.thinkingBudget,
         autoCompact: EMPTY_PROFILE_DEFAULTS.autoCompact,
         compactThreshold: EMPTY_PROFILE_DEFAULTS.compactThreshold,
@@ -411,8 +431,9 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
   );
 
   const providerLabel = draft
-    ? (providers.find((entry) => entry.kind === draft.provider)?.name ??
-      t("agents.providerDefault"))
+    ? (providers.find(
+        (entry) => entry.id === draft.provider || entry.kind === draft.provider,
+      )?.name ?? t("agents.providerDefault"))
     : "";
   const modelLabel = draft?.model.trim() || t("agents.modelDefault");
   const permissionLabel = draft
@@ -792,7 +813,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                       >
                         <option value="">{t("agents.providerDefault")}</option>
                         {providers.map((entry) => (
-                          <option key={entry.id} value={entry.kind}>
+                          <option key={entry.id} value={entry.id}>
                             {entry.name}
                           </option>
                         ))}
@@ -813,7 +834,9 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                   <datalist id="cersei-agent-model-options">
                     {(
                       providers.find(
-                        (entry) => entry.kind === (draft.provider || defaultId),
+                        (entry) =>
+                          entry.id === (draft.provider || defaultId) ||
+                          entry.kind === (draft.provider || defaultId),
                       )?.models ?? []
                     ).map((model) => (
                       <option key={model} value={model} />
@@ -971,19 +994,14 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                             draft.maxTokens,
                           );
                           // Anthropic rejects `budget_tokens >= max_tokens`, so
-                          // lower the thinking budget with the output limit
-                          // instead of saving a pair the provider will refuse.
-                          const overlaps =
-                            draft.thinkingBudget > 0 &&
-                            draft.thinkingBudget >= maxTokens;
+                          // re-derive the budget from the chosen level
+                          // instead of saving a pair the provider refuses.
                           patch({
                             maxTokens,
-                            ...(overlaps
-                              ? {
-                                  thinkingBudget:
-                                    maxTokens > 2_048 ? maxTokens - 1_024 : 0,
-                                }
-                              : {}),
+                            thinkingBudget: thinkingBudgetForLevel(
+                              draft.thinkingLevel,
+                              maxTokens,
+                            ),
                           });
                         }}
                         className={inputClass}
@@ -1039,52 +1057,69 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                   </div>
 
                   <div className="mt-2 space-y-2 rounded-md border border-border/70 bg-card p-2.5">
-                    <ToggleRow
-                      checked={draft.thinkingBudget > 0}
-                      onChange={(checked) =>
-                        patch({
-                          thinkingBudget: checked
-                            ? draft.thinkingBudget > 0
-                              ? draft.thinkingBudget
-                              : 8192
-                            : 0,
-                        })
-                      }
-                      label={t("agents.thinking")}
-                      description={t("agents.thinkingHint")}
-                    />
-                    <Field label={t("agents.thinkingBudget")}>
-                      <input
-                        type="number"
-                        min={1024}
-                        max={Math.max(
-                          1024,
-                          Math.min(64_000, draft.maxTokens - 1024),
-                        )}
-                        step={512}
-                        disabled={readOnly || draft.thinkingBudget <= 0}
-                        value={draft.thinkingBudget > 0 ? draft.thinkingBudget : 8192}
-                        onChange={(event) => {
-                          const ceiling = Math.max(
-                            1024,
-                            Math.min(64_000, draft.maxTokens - 1024),
-                          );
-                          patch({
-                            thinkingBudget: Math.min(
-                              ceiling,
-                              Math.max(1024, numberValue(event.target.value, 8192)),
-                            ),
-                          });
-                        }}
-                        className={inputClass}
-                      />
-                      {draft.thinkingBudget > 0 &&
-                      draft.thinkingBudget >= draft.maxTokens ? (
-                        <p className="mt-1 font-mono text-[calc(9.5px*var(--font-scale))] leading-4 text-amber-600 dark:text-amber-400">
-                          {t("agents.thinkingTooLarge")}
+                    <div className="flex items-center gap-2">
+                      <span className="grid size-7 shrink-0 place-items-center rounded-md bg-muted/70 ring-1 ring-inset ring-border/60">
+                        <Brain weight="regular" className="size-3.5" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[calc(11px*var(--font-scale))] font-medium text-foreground">
+                          {t("agents.thinkingLevel")}
                         </p>
-                      ) : null}
-                    </Field>
+                        <p className="text-[calc(10px*var(--font-scale))] leading-4 text-muted-foreground/80">
+                          {t("agents.thinkingHint")}
+                        </p>
+                      </div>
+                    </div>
+                    <div
+                      role="radiogroup"
+                      aria-label={t("agents.thinkingLevel")}
+                      className="grid grid-cols-2 gap-1.5 sm:grid-cols-5"
+                    >
+                      {THINKING_LEVEL_OPTIONS.map((entry) => {
+                        const selected = draft.thinkingLevel === entry.id;
+                        return (
+                          <button
+                            key={entry.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            disabled={readOnly}
+                            onClick={() =>
+                              patch({
+                                thinkingLevel: entry.id,
+                                thinkingBudget: thinkingBudgetForLevel(
+                                  entry.id,
+                                  draft.maxTokens,
+                                ),
+                              })
+                            }
+                            className={cn(
+                              "rounded-md border px-2 py-1.5 text-start transition-colors disabled:opacity-70",
+                              selected
+                                ? "border-foreground/30 bg-muted/80"
+                                : "border-border bg-background/60 hover:bg-muted/40",
+                            )}
+                          >
+                            <span className="block text-[calc(11px*var(--font-scale))] font-medium text-foreground">
+                              {t(entry.label)}
+                            </span>
+                            <span className="mt-0.5 block text-[calc(9.5px*var(--font-scale))] leading-3.5 text-muted-foreground/75">
+                              {t(entry.hint)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {draft.thinkingLevel !== "off" &&
+                    THINKING_LEVEL_BUDGETS[draft.thinkingLevel] >
+                      thinkingBudgetForLevel(
+                        draft.thinkingLevel,
+                        draft.maxTokens,
+                      ) ? (
+                      <p className="font-mono text-[calc(9.5px*var(--font-scale))] leading-4 text-amber-600 dark:text-amber-400">
+                        {t("agents.thinkingTooLarge")}
+                      </p>
+                    ) : null}
                   </div>
                 </AgentPanel>
               ) : null}
