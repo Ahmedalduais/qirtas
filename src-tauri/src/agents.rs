@@ -466,8 +466,17 @@ pub fn validate_profile(mut profile: AgentProfile) -> Result<AgentProfile, Strin
     };
     let valid_level = matches!(
         level.as_str(),
-        "off" | "low" | "minimal" | "min" | "medium" | "med" | "default" | "high" | "max"
-            | "maximum" | "xhigh"
+        "off"
+            | "low"
+            | "minimal"
+            | "min"
+            | "medium"
+            | "med"
+            | "default"
+            | "high"
+            | "max"
+            | "maximum"
+            | "xhigh"
     );
     if valid_level && level != "off" && profile.thinking_budget == 0 {
         profile.thinking_budget = level_budget.min(thinking_ceiling);

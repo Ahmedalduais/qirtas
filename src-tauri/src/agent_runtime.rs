@@ -2595,11 +2595,7 @@ pub async fn agent_start(
                 // default. The named level drives effort-style providers
                 // (OpenAI-compatible, Grok, gateways) where a bare budget is
                 // silently ignored; the clamped budget serves the rest.
-                let ceiling = config
-                    .max_tokens
-                    .saturating_sub(1024)
-                    .max(256)
-                    .min(64_000);
+                let ceiling = config.max_tokens.saturating_sub(1024).max(256).min(64_000);
                 if let Some(level) = config
                     .thinking_level
                     .as_deref()
