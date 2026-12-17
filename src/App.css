@@ -328,6 +328,57 @@
   color: var(--tok-meta);
 }
 
+/* highlight.js tokens (src/lib/code-highlight.ts) mapped onto the same
+   theme variables so file colours match the chat code blocks. */
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-doctag,
+.hljs-template-tag {
+  color: var(--tok-keyword);
+}
+.hljs-string,
+.hljs-regexp {
+  color: var(--tok-string);
+}
+.hljs-number,
+.hljs-literal {
+  color: var(--tok-number);
+}
+.hljs-comment {
+  color: var(--tok-comment);
+  font-style: italic;
+}
+.hljs-title,
+.hljs-title.function_,
+.hljs-section {
+  color: var(--tok-function);
+}
+.hljs-type,
+.hljs-title.class_,
+.hljs-built_in {
+  color: var(--tok-type);
+}
+.hljs-meta,
+.hljs-meta .hljs-keyword,
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable.language_,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-link {
+  color: var(--tok-meta);
+}
+.hljs-name,
+.hljs-tag {
+  color: var(--tok-keyword);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 600;
+}
+
 .tab-strip {
   scrollbar-width: none;
 }

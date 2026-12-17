@@ -73,20 +73,6 @@ export function TitleBar({
         >
           <SquaresFour weight="regular" className="size-4" />
         </button>
-        <button
-          type="button"
-          onClick={onToggleFiles}
-          disabled={!filesAvailable}
-          aria-pressed={filesOpen}
-          title={t("sidebar.toggleFiles")}
-          aria-label={t("sidebar.toggleFiles")}
-          className={cn(
-            panelButton(filesOpen),
-            "disabled:pointer-events-none disabled:opacity-30",
-          )}
-        >
-          <TreeStructure weight="regular" className="size-4" />
-        </button>
       </div>
 
       <span
@@ -110,6 +96,20 @@ export function TitleBar({
         data-tauri-drag-region
         className="flex shrink-0 items-center gap-1.5"
       >
+        <button
+          type="button"
+          onClick={onToggleFiles}
+          disabled={!filesAvailable}
+          aria-pressed={filesOpen}
+          title={t("sidebar.toggleFiles")}
+          aria-label={t("sidebar.toggleFiles")}
+          className={cn(
+            panelButton(filesOpen),
+            "disabled:pointer-events-none disabled:opacity-30",
+          )}
+        >
+          <TreeStructure weight="regular" className="size-4" />
+        </button>
         <div
           data-tauri-drag-region
           className="ms-0.5 flex items-center gap-0.5 border-s border-border/70 ps-1.5"

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ChatCircleDots,
-  FileCode,
   GearSix,
   Plus,
   Scroll,
@@ -30,9 +29,6 @@ type TabBarProps = {
 function TabIcon({ kind }: { kind: Tab["kind"] }) {
   if (kind === "terminal") {
     return <TerminalWindow weight="regular" className="size-3.5 shrink-0" />;
-  }
-  if (kind === "file") {
-    return <FileCode weight="regular" className="size-3.5 shrink-0" />;
   }
   if (kind === "logs") {
     return <Scroll weight="regular" className="size-3.5 shrink-0" />;
@@ -257,11 +253,9 @@ export function TabBar({
               >
                 <TabIcon kind={tab.kind} />
                 <span
-                  dir={tab.kind === "file" ? "ltr" : undefined}
                   className={cn(
                     "min-w-0 truncate text-[calc(11.5px*var(--font-scale))] leading-4",
                     active ? "font-medium" : "font-normal",
-                    tab.kind === "file" && "font-mono text-[calc(10.5px*var(--font-scale))]",
                   )}
                 >
                   {label}

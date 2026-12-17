@@ -54,7 +54,6 @@ import { agentClose } from "@/lib/agent";
 import { resolveAgentSessionId } from "@/lib/agent-chat";
 import { forgetChatSnapshot, writeChatSnapshot } from "@/lib/chat-cache";
 import {
-  basename,
   type FileNode,
   type Workspace,
   type WorkspaceSession,
@@ -68,8 +67,14 @@ import {
   renameSession,
   type SessionEntry,
 } from "@/lib/sessions";
-import type { Tab } from "@/lib/tabs";
-import { loadLayout, saveLayout, type StoredLayout } from "@/lib/session-layout";
+import type { OpenFile, Tab } from "@/lib/tabs";
+import {
+  clampFilesTreeWidth,
+  clampFilesWidth,
+  loadLayout,
+  saveLayout,
+  type StoredLayout,
+} from "@/lib/session-layout";
 import { cn } from "@/lib/utils";
 import "./App.css";
 
@@ -112,6 +117,21 @@ function sanitizeLayout(restored: StoredLayout | null): StoredLayout | null {
     (tab) => tab.kind === "logs" || ids.has(tab.workspaceId),
   );
 
+  const openFiles = restored.openFiles.filter((file) =>
+    ids.has(file.workspaceId),
+  );
+  const activeFilePaths: Record<string, string> = {};
+  for (const [workspaceId, path] of Object.entries(restored.activeFilePaths)) {
+    if (
+      ids.has(workspaceId) &&
+      openFiles.some(
+        (file) => file.workspaceId === workspaceId && file.path === path,
+      )
+    ) {
+      activeFilePaths[workspaceId] = path;
+    }
+  }
+
   return {
     ...restored,
     workspaces,
@@ -122,6 +142,10 @@ function sanitizeLayout(restored: StoredLayout | null): StoredLayout | null {
     activeWorkspaceId: ids.has(restored.activeWorkspaceId)
       ? restored.activeWorkspaceId
       : workspaces[0].id,
+    openFiles,
+    activeFilePaths,
+    filesWidth: clampFilesWidth(restored.filesWidth),
+    filesTreeWidth: clampFilesTreeWidth(restored.filesTreeWidth),
   };
 }
 
@@ -158,6 +182,19 @@ function Shell() {
   const [tabs, setTabs] = useState<Tab[]>(() => restored?.tabs ?? initialTabs);
   const [activeTabId, setActiveTabId] = useState<string | null>(
     () => restored?.activeTabId ?? null,
+  );
+  // Files open in the large files sidebar, independent of the main tabs.
+  const [openFiles, setOpenFiles] = useState<OpenFile[]>(
+    () => restored?.openFiles ?? [],
+  );
+  const [activeFilePaths, setActiveFilePaths] = useState<Record<string, string>>(
+    () => restored?.activeFilePaths ?? {},
+  );
+  const [filesWidth, setFilesWidth] = useState(() =>
+    clampFilesWidth(restored?.filesWidth),
+  );
+  const [filesTreeWidth, setFilesTreeWidth] = useState(() =>
+    clampFilesTreeWidth(restored?.filesTreeWidth),
   );
 
   const [workspacesOpen, setWorkspacesOpen] = useState(() =>
@@ -212,6 +249,10 @@ function Shell() {
       activeWorkspaceId,
       workspacesOpen,
       filesOpen,
+      openFiles,
+      activeFilePaths,
+      filesWidth,
+      filesTreeWidth,
     });
   }, [
     tabs,
@@ -220,6 +261,10 @@ function Shell() {
     activeWorkspaceId,
     workspacesOpen,
     filesOpen,
+    openFiles,
+    activeFilePaths,
+    filesWidth,
+    filesTreeWidth,
   ]);
 
   useEffect(() => {
@@ -243,10 +288,16 @@ function Shell() {
   const activeWorkspace =
     workspaces.find((workspace) => workspace.id === activeWorkspaceId) ??
     workspaces[0];
-  const activeFile =
-    activeTab?.kind === "file" ? activeTab.path : undefined;
+  const workspaceOpenFiles = activeWorkspace
+    ? openFiles.filter((file) => file.workspaceId === activeWorkspace.id)
+    : [];
+  const activeOpenFile =
+    workspaceOpenFiles.find(
+      (file) => file.path === activeFilePaths[activeWorkspace?.id ?? ""],
+    ) ??
+    workspaceOpenFiles[workspaceOpenFiles.length - 1];
   const statusPaneId =
-    activeTab?.layout && activeTab.kind !== "file" && activeTab.kind !== "logs"
+    activeTab?.layout && activeTab.kind !== "logs"
       ? firstChatPaneId(activeTab.layout)
       : null;
   const chatStatus = useChatStatus(statusPaneId);
@@ -335,6 +386,14 @@ function Shell() {
       setActiveWorkspaceId(remaining[0]?.id ?? "");
     }
     setTrees((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+    setOpenFiles((current) =>
+      current.filter((file) => file.workspaceId !== id),
+    );
+    setActiveFilePaths((current) => {
       const next = { ...current };
       delete next[id];
       return next;
@@ -516,30 +575,53 @@ function Shell() {
     setActiveTabId(tab.id);
   };
 
+  /**
+   * Opens a file in the large files sidebar (never as a main tab): it joins
+   * that sidebar's tab strip, becomes its active file, and the sidebar is
+   * shown so the viewer is visible even when opened from a chat link.
+   */
   const openFile = (workspaceId: string, path: string, line?: number) => {
     setActiveWorkspaceId(workspaceId);
-    const id = `file:${workspaceId}:${path}`;
-    const existing = tabs.find((tab) => tab.id === id);
-    if (existing) {
-      if (line && line !== existing.line) {
-        setTabs((current) =>
-          current.map((tab) => (tab.id === id ? { ...tab, line } : tab)),
-        );
+    setFilesOpen(true);
+    setOpenFiles((current) => {
+      const existing = current.find(
+        (file) => file.workspaceId === workspaceId && file.path === path,
+      );
+      if (existing) {
+        return line && line !== existing.line
+          ? current.map((file) =>
+              file.workspaceId === workspaceId && file.path === path
+                ? { ...file, line }
+                : file,
+            )
+          : current;
       }
-      setActiveTabId(id);
-      return;
-    }
+      return [...current, { workspaceId, path, line }];
+    });
+    setActiveFilePaths((current) => ({ ...current, [workspaceId]: path }));
+  };
 
-    const tab: Tab = {
-      id,
-      kind: "file",
-      workspaceId,
-      title: basename(path),
-      path,
-      line,
-    };
-    setTabs((current) => [...current, tab]);
-    setActiveTabId(id);
+  const activateFile = (workspaceId: string, path: string) => {
+    setActiveFilePaths((current) => ({ ...current, [workspaceId]: path }));
+  };
+
+  const closeFile = (workspaceId: string, path: string) => {
+    const remaining = openFiles.filter(
+      (file) =>
+        !(file.workspaceId === workspaceId && file.path === path),
+    );
+    setOpenFiles(remaining);
+    setActiveFilePaths((current) => {
+      if (current[workspaceId] !== path) return current;
+      const siblings = remaining.filter(
+        (file) => file.workspaceId === workspaceId,
+      );
+      const next = { ...current };
+      const fallback = siblings[siblings.length - 1];
+      if (fallback) next[workspaceId] = fallback.path;
+      else delete next[workspaceId];
+      return next;
+    });
   };
 
   // Edit blocks in the chat dispatch this instead of reaching into the shell.
@@ -555,7 +637,7 @@ function Shell() {
     window.addEventListener("cersei:open-file", onOpenFile);
     return () => window.removeEventListener("cersei:open-file", onOpenFile);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeWorkspaceId, tabs]);
+  }, [activeWorkspaceId]);
 
   const createSession = (kind: "chat" | "terminal") => {
     const workspace = activeWorkspace ?? workspaces[0];
@@ -1148,18 +1230,6 @@ function Shell() {
             />
           )}
 
-          {!powerSaver && filesOpen && activeWorkspace && (
-            <FileTreeSidebar
-              workspace={activeWorkspace}
-              nodes={workspaceTrees}
-              activePath={activeFile}
-              onOpenFile={openFile}
-              onRefresh={() =>
-                void loadTree(activeWorkspace.id, activeWorkspace.path)
-              }
-            />
-          )}
-
           <main className="flex min-w-0 flex-1 flex-col bg-background">
           <div className="relative min-h-0 flex-1">
             {tabs.length === 0 ? (
@@ -1223,14 +1293,6 @@ function Shell() {
                         </div>
                       }
                     >
-                      {tab.kind === "file" && tab.path ? (
-                        <FileView
-                          path={tab.path}
-                          line={tab.line}
-                          workspacePath={pathFor(tab.workspaceId)}
-                        />
-                      ) : null}
-
                       {tab.kind === "logs" ? <LogsView /> : null}
 
                       {tab.kind === "settings" ? (
@@ -1241,8 +1303,7 @@ function Shell() {
                         />
                       ) : null}
 
-                      {tab.kind !== "file" &&
-                      tab.kind !== "logs" &&
+                      {tab.kind !== "logs" &&
                       tab.kind !== "settings" &&
                       tab.layout ? (
                         <PaneLayout
@@ -1266,6 +1327,63 @@ function Shell() {
             )}
           </div>
         </main>
+
+          {/* The one large files sidebar, opposite the workspaces sidebar:
+              tree on top, its own open-file tabs, and the viewer below. It
+              stays mounted (hidden) while closed so open files keep their
+              editor state, like the old hidden main tabs did. */}
+          {!powerSaver && activeWorkspace && (
+            <div className={filesOpen ? "flex min-h-0 shrink-0" : "hidden"}>
+            <FileTreeSidebar
+              workspace={activeWorkspace}
+              nodes={workspaceTrees}
+              activePath={activeOpenFile?.path}
+              openFiles={workspaceOpenFiles}
+              onOpenFile={openFile}
+              width={filesWidth}
+              onWidthChange={setFilesWidth}
+              treeWidth={filesTreeWidth}
+              onTreeWidthChange={setFilesTreeWidth}
+              workspacePath={activeWorkspace.path}
+              onActivateFile={(path) =>
+                activateFile(activeWorkspace.id, path)
+              }
+              onCloseFile={(path) => closeFile(activeWorkspace.id, path)}
+              onRefresh={() =>
+                void loadTree(activeWorkspace.id, activeWorkspace.path)
+              }
+            >
+              <Suspense
+                fallback={
+                  <div className="grid h-full place-items-center text-[calc(12px*var(--font-scale))] text-muted-foreground">
+                    {t("chat.working")}
+                  </div>
+                }
+              >
+                {openFiles.map((file) => {
+                  const visible =
+                    activeOpenFile?.workspaceId === file.workspaceId &&
+                    activeOpenFile?.path === file.path;
+                  return (
+                    <div
+                      key={`${file.workspaceId}:${file.path}`}
+                      className={cn(
+                        "absolute inset-0 min-h-0 flex-col",
+                        visible ? "flex" : "hidden",
+                      )}
+                    >
+                      <FileView
+                        path={file.path}
+                        line={file.line}
+                        workspacePath={pathFor(file.workspaceId)}
+                      />
+                    </div>
+                  );
+                })}
+              </Suspense>
+            </FileTreeSidebar>
+            </div>
+          )}
         </div>
 
         {!powerSaver ? (

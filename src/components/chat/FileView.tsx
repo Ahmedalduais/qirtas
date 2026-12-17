@@ -3,13 +3,19 @@ import {
   ArrowsClockwise,
   Check,
   Copy,
-  FileCode,
   FloppyDisk,
   GitDiff,
   PencilSimple,
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
+import { FileIcon } from "@/components/chat/FileIcon";
+import {
+  highlightLines,
+  hljsLanguageForPath,
+  loadHighlighter,
+  type CodeSegment,
+} from "@/lib/code-highlight";
 import { fsRead, fsWrite, isNativeFs, isVirtualPath, joinPath } from "@/lib/fs";
 import { useI18n } from "@/lib/i18n";
 import { toast } from "@/lib/toast";
@@ -29,6 +35,28 @@ type DiskFile = {
   binary: boolean;
   truncated: boolean;
 };
+
+/** Word-wrap glyph (not in this Phosphor version): lines bending down. */
+function WrapIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M3 5h18" />
+      <path d="M3 12h11" />
+      <path d="M14 12h6v5" />
+      <path d="m17 14 3 3 3-3" />
+      <path d="M3 19h11" />
+    </svg>
+  );
+}
 
 export function FileView({ path, line, workspacePath }: FileViewProps) {
   const { t } = useI18n();
@@ -112,6 +140,56 @@ export function FileView({ path, line, workspacePath }: FileViewProps) {
     [content],
   );
   const language = (path.split(".").pop() ?? "text").toLowerCase();
+
+  // Lazy syntax colouring for the read view (highlight.js chunk loads on
+  // first use; very large files stay plain to keep scrolling cheap).
+  const [coloredLines, setColoredLines] = useState<CodeSegment[][] | null>(null);
+
+  // Word wrap is the default so long lines never need horizontal scrolling;
+  // the toolbar toggle turns it off (persisted + synced across open files).
+  const [wrapLines, setWrapLines] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("cersei-file-wrap") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    const onWrap = (event: Event) => {
+      const detail = (event as CustomEvent<{ wrap?: boolean }>).detail;
+      if (typeof detail?.wrap === "boolean") setWrapLines(detail.wrap);
+    };
+    window.addEventListener("cersei:file-wrap", onWrap);
+    return () => window.removeEventListener("cersei:file-wrap", onWrap);
+  }, []);
+  const toggleWrap = () => {
+    const next = !wrapLines;
+    setWrapLines(next);
+    try {
+      window.localStorage.setItem("cersei-file-wrap", next ? "1" : "0");
+    } catch {
+      /* private mode: keep the in-session choice only */
+    }
+    window.dispatchEvent(
+      new CustomEvent("cersei:file-wrap", { detail: { wrap: next } }),
+    );
+  };
+  useEffect(() => {
+    setColoredLines(null);
+    if (!content || binary || truncated || content.length > 400_000) return;
+    const hljsLang = hljsLanguageForPath(path);
+    if (!hljsLang) return;
+    let cancelled = false;
+    void loadHighlighter().then((hljs) => {
+      if (cancelled || !hljs) return;
+      setColoredLines(
+        highlightLines(content.replace(/\n$/, ""), hljsLang, hljs),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [content, path, binary, truncated]);
   const canCopy = !loading && !failed && !binary && content.length > 0;
   const canEdit = native && !loading && !failed && !binary && !truncated;
   const dirty = editing && draft !== saved;
@@ -205,7 +283,7 @@ export function FileView({ path, line, workspacePath }: FileViewProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border/70 bg-card/40 px-3">
-        <FileCode weight="regular" className="size-3.5 shrink-0 text-muted-foreground" />
+        <FileIcon name={path.split(/[\\/]/).pop() ?? path} />
         <span
           dir="ltr"
           className="min-w-0 truncate font-mono text-[calc(11px*var(--font-scale))] text-foreground"
@@ -307,6 +385,20 @@ export function FileView({ path, line, workspacePath }: FileViewProps) {
 
         <button
           type="button"
+          onClick={toggleWrap}
+          aria-pressed={wrapLines}
+          title={t(wrapLines ? "file.noWrap" : "file.wrap")}
+          aria-label={t(wrapLines ? "file.noWrap" : "file.wrap")}
+          className={cn(
+            toolbarButton,
+            wrapLines && "border-ring/60 bg-muted text-foreground",
+          )}
+        >
+          <WrapIcon className="size-3" />
+        </button>
+
+        <button
+          type="button"
           onClick={copy}
           disabled={!canCopy}
           className="flex h-6 shrink-0 items-center gap-1 rounded-md border border-border/80 bg-background px-1.5 text-[calc(10px*var(--font-scale))] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
@@ -332,12 +424,16 @@ export function FileView({ path, line, workspacePath }: FileViewProps) {
 
       {editing && diffOpen ? (
         <div className="min-h-0 flex-1 overflow-auto bg-[var(--code-bg)]">
-          <div dir="ltr" className="min-w-max py-2.5 font-mono text-[calc(11.5px*var(--font-scale))] leading-[calc(20px*var(--font-scale))]">
+          <div dir="ltr" className={cn(
+            "py-2.5 font-mono text-[calc(11.5px*var(--font-scale))] leading-[calc(20px*var(--font-scale))]",
+            wrapLines ? "w-full" : "min-w-max",
+          )}>
             {diff.map((entry, index) => (
               <div
                 key={index}
                 className={cn(
-                  "flex whitespace-pre",
+                  "flex",
+                  !wrapLines && "whitespace-pre",
                   entry.kind === "add" && "bg-emerald-500/10",
                   entry.kind === "remove" && "bg-rose-500/10",
                 )}
@@ -357,6 +453,9 @@ export function FileView({ path, line, workspacePath }: FileViewProps) {
                 <span
                   className={cn(
                     "pe-8 text-[var(--code-fg)]",
+                    wrapLines
+                      ? "min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]"
+                      : "whitespace-pre",
                     entry.kind === "remove" && "opacity-70 line-through decoration-rose-500/40",
                   )}
                 >
@@ -394,6 +493,7 @@ export function FileView({ path, line, workspacePath }: FileViewProps) {
             }
           }}
           spellCheck={false}
+          wrap={wrapLines ? "soft" : "off"}
           dir="ltr"
           aria-label={t("file.edit")}
           className="min-h-0 flex-1 resize-none bg-[var(--code-bg)] p-4 font-mono text-[calc(11.5px*var(--font-scale))] leading-[calc(20px*var(--font-scale))] text-[var(--code-fg)] outline-none"
@@ -427,13 +527,16 @@ export function FileView({ path, line, workspacePath }: FileViewProps) {
             </div>
           ) : binary ? (
             <div className="flex items-center gap-2 px-4 py-6 text-[calc(11.5px*var(--font-scale))] text-muted-foreground">
-              <FileCode className="size-4 shrink-0" />
+              <FileIcon name={path.split(/[\\/]/).pop() ?? path} />
               {t("file.binary")}
             </div>
           ) : (
             <div
               dir="ltr"
-              className="min-w-max py-2.5 font-mono text-[calc(11.5px*var(--font-scale))] leading-[calc(20px*var(--font-scale))]"
+              className={cn(
+            "py-2.5 font-mono text-[calc(11.5px*var(--font-scale))] leading-[calc(20px*var(--font-scale))]",
+            wrapLines ? "w-full" : "min-w-max",
+          )}
             >
               {lines.map((text, index) => (
                 <div
@@ -448,8 +551,23 @@ export function FileView({ path, line, workspacePath }: FileViewProps) {
                   <span className="sticky start-0 w-11 shrink-0 select-none bg-[var(--code-bg)] pe-3 text-end text-[calc(9.5px*var(--font-scale))] text-muted-foreground/50">
                     {index + 1}
                   </span>
-                  <span className="whitespace-pre pe-8 text-[var(--code-fg)]">
-                    {text || " "}
+                  <span
+                    className={cn(
+                      "pe-8 text-[var(--code-fg)]",
+                      wrapLines
+                        ? "min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]"
+                        : "whitespace-pre",
+                    )}
+                  >
+                    {coloredLines?.[index]?.length ? (
+                      coloredLines[index].map((segment, segmentIndex) => (
+                        <span key={segmentIndex} className={segment.className}>
+                          {segment.text}
+                        </span>
+                      ))
+                    ) : (
+                      (text || " ")
+                    )}
                   </span>
                 </div>
               ))}
