@@ -46,7 +46,7 @@ export function TasksPanel({ tasks, open, onToggle }: TasksPanelProps) {
                 style={{ width: `${percent}%` }}
               />
             </span>
-            <span className="font-mono text-[calc(9.5px*var(--font-scale))] tabular-nums text-muted-foreground/65">
+            <span className="font-mono text-[calc(9.5px*var(--font-scale))] tabular-nums text-muted-foreground">
               {percent}%
             </span>
           </span>
@@ -57,17 +57,17 @@ export function TasksPanel({ tasks, open, onToggle }: TasksPanelProps) {
       />
 
       <PanelBody open={open}>
-        <ul className="px-2 py-1.5">
+        <ul className="px-1.5 py-1">
           {tasks.map((task) => (
             <li
               key={task.id}
-              className="flex min-h-7 items-center gap-2.5 rounded-md px-2 py-0.5 transition-colors hover:bg-foreground/[0.03]"
+              className="flex min-h-6 items-center gap-2 rounded-md px-1.5 py-px transition-colors hover:bg-foreground/[0.03]"
             >
               <span className="grid size-3.5 shrink-0 place-items-center">
                 {task.status === "done" ? (
                   <Check
                     weight="bold"
-                    className="size-3 text-muted-foreground/70"
+                    className="size-3 text-muted-foreground"
                     aria-label={t("tasks.done")}
                   />
                 ) : task.status === "active" ? (
@@ -78,18 +78,18 @@ export function TasksPanel({ tasks, open, onToggle }: TasksPanelProps) {
                   />
                 ) : (
                   <Circle
-                    className="size-2 text-muted-foreground/25"
+                    className="size-2 text-muted-foreground/50"
                     aria-label={t("tasks.todo")}
                   />
                 )}
               </span>
               <span
                 className={cn(
-                  "min-w-0 flex-1 truncate text-[calc(11.5px*var(--font-scale))]",
-                  task.status === "done" && "text-muted-foreground/70",
+                  "min-w-0 flex-1 truncate text-[calc(11px*var(--font-scale))]",
+                  task.status === "done" && "text-muted-foreground",
                   task.status === "active" &&
                     "working-pulse font-medium text-foreground",
-                  task.status === "todo" && "text-muted-foreground/55",
+                  task.status === "todo" && "text-muted-foreground",
                 )}
               >
                 {task.status === "active" && task.activeLabel
@@ -97,7 +97,7 @@ export function TasksPanel({ tasks, open, onToggle }: TasksPanelProps) {
                   : task.label ?? (task.labelKey ? t(task.labelKey) : "")}
               </span>
               {task.status === "active" ? (
-                <span className="flex shrink-0 items-center gap-1 font-mono text-[calc(9px*var(--font-scale))] tabular-nums text-muted-foreground/70">
+                <span className="flex shrink-0 items-center gap-1 font-mono text-[calc(9.5px*var(--font-scale))] tabular-nums text-muted-foreground">
                   <span className="relative flex size-1">
                     <span className="absolute inline-flex size-full animate-ping rounded-full bg-foreground opacity-40" />
                     <span className="relative inline-flex size-1 rounded-full bg-foreground" />

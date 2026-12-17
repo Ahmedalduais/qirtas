@@ -10,6 +10,7 @@ import {
 import { useI18n, type TKey } from "@/lib/i18n";
 import { fsList, isNativeFs, type FsListing } from "@/lib/fs";
 import { useFocusTrap } from "@/lib/use-focus-trap";
+import { DialogShell } from "@/components/ui/dialog-shell";
 import {
   forgetProject,
   loadRecentProjects,
@@ -121,14 +122,7 @@ export function OpenProjectDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={t("project.close")}
-        onClick={onClose}
-        className="absolute inset-0 cursor-default bg-background/70 backdrop-blur-[2px]"
-      />
+    <DialogShell open={open} onClose={onClose} closeLabel={t("project.close")}>
 
       <div
         ref={panelRef}
@@ -274,6 +268,6 @@ export function OpenProjectDialog({
           </section>
         </div>
       </div>
-    </div>
+    </DialogShell>
   );
 }

@@ -108,16 +108,6 @@ function errorText(error: unknown) {
   return String(error);
 }
 
-/**
- * Provider capacity blips (429/503) look like crashes but clear up by
- * themselves; surface a hint instead of only the raw payload.
- */
-function isProviderBusy(message: string) {
-  return /(^|\D)(429|503)(\D|$)|unavailable|resource_exhausted|high demand|overloaded/i.test(
-    message,
-  );
-}
-
 const INPUT_KEYS = [
   "command",
   "file_path",
@@ -580,10 +570,72 @@ export function useAgentChat({
     );
   }, [stopReasoning]);
 
+  /**
+   * Streamed deltas are batched per animation frame: providers emit many
+   * tiny tokens per second, and applying each one immediately re-rendered
+   * (and re-parsed) the whole growing reply every token. Non-delta events
+   * flush the queue first so ordering is preserved exactly.
+   */
+  const deltaQueueRef = useRef<Array<{ type: "text" | "thinking"; delta: string }>>([]);
+  const deltaRafRef = useRef<number | null>(null);
+
+  const flushDeltas = useCallback(() => {
+    if (deltaRafRef.current !== null) {
+      cancelAnimationFrame(deltaRafRef.current);
+      deltaRafRef.current = null;
+    }
+    const pending = deltaQueueRef.current;
+    if (pending.length === 0) return;
+    deltaQueueRef.current = [];
+    for (const item of pending) {
+      if (item.type === "text") {
+        const id = ensureAssistant();
+        touch(id, (message) =>
+          message.kind === "assistant"
+            ? { ...message, text: `${message.text ?? ""}${item.delta}` }
+            : message,
+        );
+      } else {
+        const id = ensureReasoning();
+        touch(id, (message) =>
+          message.kind === "reasoning"
+            ? { ...message, text: `${message.text ?? ""}${item.delta}` }
+            : message,
+        );
+      }
+    }
+  }, [ensureAssistant, ensureReasoning, touch]);
+
+  const queueDelta = useCallback(
+    (type: "text" | "thinking", delta: string) => {
+      deltaQueueRef.current.push({ type, delta });
+      if (deltaRafRef.current === null) {
+        deltaRafRef.current = requestAnimationFrame(() => {
+          deltaRafRef.current = null;
+          flushDeltas();
+        });
+      }
+    },
+    [flushDeltas],
+  );
+
+  useEffect(
+    () => () => {
+      if (deltaRafRef.current !== null) cancelAnimationFrame(deltaRafRef.current);
+    },
+    [],
+  );
+
   const handleEvent = useCallback(
     (event: AgentEvent) => {
+      // Deltas already queued must land before any later event is applied.
+      if (event.type !== "textDelta" && event.type !== "thinkingDelta") {
+        flushDeltas();
+      }
       switch (event.type) {
         case "sessionStarted": {
+          // A fresh attempt is running: any stale retry/failure status goes.
+          setStatus(null);
           setProviderName(event.provider);
           setModelName(event.model);
           if (event.model) modelRef.current = event.model;
@@ -593,6 +645,7 @@ export function useAgentChat({
         case "modelResponse": {
           // The provider may route to a different model than the configured
           // one; keep the usage header honest about what actually answered.
+          setStatus(null);
           setModelName(event.model);
           if (event.model) modelRef.current = event.model;
           break;
@@ -612,28 +665,23 @@ export function useAgentChat({
 
         case "textDelta": {
           turnText.current = true;
-          // Real content is streaming in; the generation placeholder is done.
+          // Real content is streaming in; clear any stale retry status and
+          // the generation placeholder.
+          setStatus(null);
           setImageProgress(null);
           stopReasoning();
-          const id = ensureAssistant();
-          touch(id, (message) =>
-            message.kind === "assistant"
-              ? { ...message, text: `${message.text ?? ""}${event.delta}` }
-              : message,
-          );
+          queueDelta("text", event.delta);
           break;
         }
 
-        case "thinkingDelta": {          const id = ensureReasoning();
-          touch(id, (message) =>
-            message.kind === "reasoning"
-              ? { ...message, text: `${message.text ?? ""}${event.delta}` }
-              : message,
-          );
+        case "thinkingDelta": {
+          setStatus(null);
+          queueDelta("thinking", event.delta);
           break;
         }
 
         case "toolStart": {
+          setStatus(null);
           stopReasoning();
           // cersei's plan tools only flip a flag nothing reads; the Rust side
           // enforces the mode, and the UI mirrors it here.
@@ -798,7 +846,23 @@ export function useAgentChat({
           setQuestion({
             id: event.requestId,
             requestId: event.requestId,
-            questions: event.questions ?? [],
+            // Providers sometimes send option objects ({label|text}) instead
+            // of bare strings; normalise so the option chips always render.
+            questions: (event.questions ?? []).map((item) => ({
+              ...item,
+              options: (item.options ?? [])
+                .map((option) => {
+                  const raw = option as unknown;
+                  if (typeof raw === "string") return raw;
+                  if (raw && typeof raw === "object") {
+                    const record = raw as Record<string, unknown>;
+                    const text = record.label ?? record.text;
+                    return typeof text === "string" ? text : "";
+                  }
+                  return "";
+                })
+                .filter((option) => option.trim().length > 0),
+            })),
             time: timeNow(),
           });
           break;
@@ -1099,14 +1163,6 @@ export function useAgentChat({
           clearQueued();
           logEvent("error", "agent", event.message);
           appendError(event.message);
-          if (isProviderBusy(event.message)) {
-            append({
-              id: nextMessageId("notice"),
-              kind: "notice",
-              textKey: "agent.providerBusy",
-              time: timeNow(),
-            });
-          }
           setApprovals([]);
           setQuestion(null);
           setBusy(false);
@@ -1168,6 +1224,8 @@ export function useAgentChat({
       ensureAssistant,
       ensureReasoning,
       finalizeTurn,
+      flushDeltas,
+      queueDelta,
       profileId,
       profileName,
       setApprovals,
@@ -1277,9 +1335,18 @@ export function useAgentChat({
         id,
         kind: "user",
         text,
-        attachments: attachments?.map(({ name, mime }) => ({ name, mime })),
+        attachments: attachments?.map((attachment) =>
+          attachment.mime.startsWith("image/")
+            ? {
+                name: attachment.name,
+                mime: attachment.mime,
+                data: attachment.data,
+              }
+            : { name: attachment.name, mime: attachment.mime },
+        ),
         queued: busyRef.current,
         time: timeNow(),
+        at: Date.now(),
       });
 
       if (busyRef.current) {

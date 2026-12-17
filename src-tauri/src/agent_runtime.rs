@@ -1181,7 +1181,7 @@ fn ask_user_schema() -> Value {
             "options": {
                 "type": "array",
                 "items": { "type": "string" },
-                "description": "Optional short answers for the single question"
+                "description": "Short answers the user can pick from. Include 2-4 whenever plausible answers exist."
             },
             "questions": {
                 "type": "array",
@@ -1194,7 +1194,7 @@ fn ask_user_schema() -> Value {
                         "options": {
                             "type": "array",
                             "items": { "type": "string" },
-                            "description": "Optional short answers the user can pick from"
+                            "description": "Short answers the user can pick from. Include 2-4 whenever plausible answers exist; omit only for truly open-ended questions."
                         }
                     },
                     "required": ["question"]

@@ -12,6 +12,7 @@ import {
 } from "@phosphor-icons/react";
 import { fsRead, fsWrite, isNativeFs, isVirtualPath, joinPath } from "@/lib/fs";
 import { useI18n } from "@/lib/i18n";
+import { toast } from "@/lib/toast";
 import { diffLines, diffStats } from "@/lib/text-diff";
 import { cn } from "@/lib/utils";
 
@@ -188,6 +189,7 @@ export function FileView({ path, line, workspacePath }: FileViewProps) {
       setSaved(draft);
       setDisk((current) => ({ ...(current ?? { content: draft, binary: false, truncated: false }), content: draft }));
       setSavedFlash(true);
+      toast.success(t("file.saved"));
       if (flashRef.current) window.clearTimeout(flashRef.current);
       flashRef.current = window.setTimeout(() => setSavedFlash(false), 1800);
     } catch (error) {

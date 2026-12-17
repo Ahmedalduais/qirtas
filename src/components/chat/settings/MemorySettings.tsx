@@ -247,11 +247,11 @@ export function MemorySettings({
             <span className="block text-[calc(11px*var(--font-scale))] font-medium text-foreground">
               {t("memory.tier.title")}
             </span>
-            <span className="mt-0.5 block text-[calc(9.5px*var(--font-scale))] leading-4 text-muted-foreground">
+            <span className="mt-0.5 block text-[calc(10.5px*var(--font-scale))] leading-4 text-muted-foreground">
               {t("memory.tier.hint")}
             </span>
           </span>
-          <span className="shrink-0 rounded border border-border/60 px-1.5 py-0.5 font-mono text-[calc(8.5px*var(--font-scale))] text-muted-foreground">
+          <span className="shrink-0 rounded border border-border/60 px-1.5 py-0.5 font-mono text-[calc(10px*var(--font-scale))] text-muted-foreground">
             {t("memory.tier.count")}
           </span>
         </div>
@@ -272,7 +272,7 @@ export function MemorySettings({
                 <span className="block truncate text-[calc(10px*var(--font-scale))] font-medium text-foreground">
                   {t(tier.label)}
                 </span>
-                <span className="block truncate text-[calc(9px*var(--font-scale))] text-muted-foreground">
+                <span className="block truncate text-[calc(10px*var(--font-scale))] text-muted-foreground">
                   {t(tier.hint)}
                 </span>
               </span>
@@ -288,7 +288,7 @@ export function MemorySettings({
             <span className="block text-[calc(11px*var(--font-scale))] font-medium text-foreground">
               {t("memory.backend.title")}
             </span>
-            <span className="mt-0.5 block text-[calc(9.5px*var(--font-scale))] leading-4 text-muted-foreground">
+            <span className="mt-0.5 block text-[calc(10.5px*var(--font-scale))] leading-4 text-muted-foreground">
               {t("memory.backend.hint")}
             </span>
           </span>
@@ -325,7 +325,7 @@ export function MemorySettings({
                   <span className="block text-[calc(11px*var(--font-scale))] font-medium text-foreground">
                     {t(entry.label)}
                   </span>
-                  <span className="mt-0.5 block text-[calc(9.5px*var(--font-scale))] leading-4 text-muted-foreground">
+                  <span className="mt-0.5 block text-[calc(10.5px*var(--font-scale))] leading-4 text-muted-foreground">
                     {t(entry.hint)}
                   </span>
                 </span>
@@ -335,7 +335,7 @@ export function MemorySettings({
         </div>
 
         <div className="mt-2 flex items-center gap-1.5">
-          <span className="shrink-0 font-mono text-[calc(9px*var(--font-scale))] text-muted-foreground">
+          <span className="shrink-0 font-mono text-[calc(10px*var(--font-scale))] text-muted-foreground">
             {t("memory.backend.path")}
           </span>
           <input
@@ -353,12 +353,12 @@ export function MemorySettings({
             spellCheck={false}
             className="h-6 min-w-0 flex-1 rounded border border-border bg-background px-1.5 font-mono text-[calc(10px*var(--font-scale))] text-foreground outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring/30"
           />
-          <span className="shrink-0 rounded border border-border/60 px-1 font-mono text-[calc(8.5px*var(--font-scale))] text-muted-foreground/70">
+          <span className="shrink-0 rounded border border-border/60 px-1 font-mono text-[calc(10px*var(--font-scale))] text-muted-foreground/70">
             {usesGraph ? t("memory.backend.engine") : t("memory.backend.directory")}
           </span>
         </div>
 
-        <div className="mt-2 grid gap-1 text-[calc(9px*var(--font-scale))] text-muted-foreground sm:grid-cols-2">
+        <div className="mt-2 grid gap-1 text-[calc(10px*var(--font-scale))] text-muted-foreground sm:grid-cols-2">
           <span className="flex min-w-0 items-center gap-1">
             <ArrowClockwise className="size-3 shrink-0" />
             <span className="truncate">{t("memory.backend.autoCompact")}</span>
@@ -368,7 +368,7 @@ export function MemorySettings({
             <span className="truncate">{t("memory.backend.session")}</span>
           </span>
         </div>
-        <p className="mt-1 text-[calc(9px*var(--font-scale))] leading-4 text-muted-foreground/80">
+        <p className="mt-1 text-[calc(10px*var(--font-scale))] leading-4 text-muted-foreground/80">
           {t("memory.backend.autoCompactHint")}
         </p>
       </div>
@@ -379,7 +379,7 @@ export function MemorySettings({
           <span className="block text-[calc(11px*var(--font-scale))] font-medium text-foreground">
             {t("memory.layers.title")}
           </span>
-          <span className="mt-0.5 block text-[calc(9.5px*var(--font-scale))] leading-4 text-muted-foreground">
+          <span className="mt-0.5 block text-[calc(10.5px*var(--font-scale))] leading-4 text-muted-foreground">
             {t("memory.layers.hint")}
           </span>
         </span>
@@ -416,10 +416,10 @@ export function MemorySettings({
                 <span className="block text-[calc(11px*var(--font-scale))] font-medium text-foreground">
                   {t(layer.label)}
                 </span>
-                <span className="mt-0.5 block font-mono text-[calc(9px*var(--font-scale))] text-muted-foreground/80">
+                <span className="mt-0.5 block font-mono text-[calc(10px*var(--font-scale))] text-muted-foreground/80">
                   {layer.path}
                 </span>
-                <span className="mt-0.5 block text-[calc(9.5px*var(--font-scale))] leading-4 text-muted-foreground">
+                <span className="mt-0.5 block text-[calc(10.5px*var(--font-scale))] leading-4 text-muted-foreground">
                   {t(layer.hint)}
                 </span>
               </span>
@@ -430,7 +430,7 @@ export function MemorySettings({
 
       <div className="flex flex-wrap items-center gap-1.5">
         {MEMORY_FILES.map(tab)}
-        <span className="ms-auto flex items-center gap-1 font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
+        <span className="ms-auto flex items-center gap-1 font-mono text-[calc(10.5px*var(--font-scale))] text-muted-foreground">
           <FolderSimple className="size-3" />
           <span dir="ltr" className="max-w-[180px] truncate">
             {workspacePath || t("memory.noWorkspace")}
@@ -473,7 +473,7 @@ export function MemorySettings({
           {t("memory.revert")}
         </button>
 
-        <span className="ms-auto font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
+        <span className="ms-auto font-mono text-[calc(10.5px*var(--font-scale))] text-muted-foreground">
           {missing
             ? t("memory.missing")
             : dirty

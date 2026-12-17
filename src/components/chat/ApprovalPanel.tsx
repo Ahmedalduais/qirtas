@@ -66,7 +66,7 @@ export function ApprovalPanel({
 
   return (
     <PanelCard inline animate={false} accent>
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2.5 py-2">
         <PanelIcon tone={dangerous ? "danger" : "default"}>
           {dangerous ? (
             <WarningOctagon weight="fill" className="size-3.5" />
@@ -120,7 +120,7 @@ export function ApprovalPanel({
           <button
             type="button"
             onClick={onCancel}
-            className="h-8 rounded-lg px-2.5 text-[calc(10.5px*var(--font-scale))] text-muted-foreground/75 transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
+            className="flex h-7 items-center rounded-md px-2 text-[calc(10.5px*var(--font-scale))] text-muted-foreground/75 transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
           >
             {t("approval.cancel")}
           </button>
@@ -128,7 +128,7 @@ export function ApprovalPanel({
             type="button"
             onClick={onAllow}
             title={t("approval.allowHint")}
-            className="h-8 rounded-lg bg-foreground/[0.06] px-3 text-[calc(10.5px*var(--font-scale))] font-medium text-foreground transition-colors hover:bg-foreground/[0.1] dark:bg-foreground/[0.09] dark:hover:bg-foreground/[0.13]"
+            className="flex h-7 items-center rounded-md bg-foreground/[0.06] px-2.5 text-[calc(10.5px*var(--font-scale))] font-medium text-foreground transition-colors hover:bg-foreground/[0.1] dark:bg-foreground/[0.09] dark:hover:bg-foreground/[0.13]"
           >
             {t("approval.allow")}
           </button>
@@ -136,7 +136,7 @@ export function ApprovalPanel({
             type="button"
             onClick={onAllowAll}
             title={t("approval.allowSessionHint")}
-            className="h-8 rounded-lg bg-foreground px-3 text-[calc(10.5px*var(--font-scale))] font-semibold text-background transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="flex h-7 items-center rounded-md bg-foreground px-2.5 text-[calc(10.5px*var(--font-scale))] font-semibold text-background transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             {t("approval.allowAll")}
           </button>
@@ -146,7 +146,7 @@ export function ApprovalPanel({
       <Collapse open={open}>
         <code
           dir="ltr"
-          className="mx-3 mb-2.5 block truncate rounded-md bg-foreground/[0.035] px-2.5 py-1.5 font-mono text-[calc(10px*var(--font-scale))] text-foreground/70 dark:bg-foreground/[0.055]"
+          className="mx-2.5 mb-2 block truncate rounded-md bg-foreground/[0.035] px-2 py-1 font-mono text-[calc(10px*var(--font-scale))] text-foreground/70 dark:bg-foreground/[0.055]"
           title={approval.description || approval.command}
         >
           {approval.command}

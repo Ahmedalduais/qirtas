@@ -24,6 +24,7 @@ import {
 } from "@/lib/mcp";
 import {
   PrimaryButton,
+  SettingsHero,
   Toggle,
   inputClass,
 } from "@/components/chat/settings/controls";
@@ -113,7 +114,7 @@ function McpField({
       </span>
       {children}
       {hint ? (
-        <span className="mt-1 block text-[calc(9.5px*var(--font-scale))] leading-4 text-muted-foreground/70">
+        <span className="mt-1 block text-[calc(10.5px*var(--font-scale))] leading-4 text-muted-foreground/70">
           {hint}
         </span>
       ) : null}
@@ -132,7 +133,7 @@ function Stat({
 }) {
   return (
     <div className="rounded-xl border border-border/60 bg-card/25 px-3 py-2">
-      <p className="truncate text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
+      <p className="truncate text-[calc(10.5px*var(--font-scale))] text-muted-foreground">
         {label}
       </p>
       <p
@@ -219,44 +220,33 @@ export function McpSkillsSettings({ workspacePath }: { workspacePath: string }) 
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border/60 bg-card/60 text-foreground shadow-xs">
-            <PlugsConnected className="size-5" />
-          </span>
-          <div className="min-w-0">
-            <h3 className="text-[calc(14px*var(--font-scale))] font-semibold leading-5 tracking-tight">
-              {t("mcp.title")}
-            </h3>
-            <p className="mt-0.5 max-w-prose text-[calc(11px*var(--font-scale))] leading-5 text-muted-foreground">
-              {t("mcp.description")}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => void runProbe()}
-            disabled={probing || servers.length === 0}
-            className="flex h-8 items-center gap-1.5 rounded-lg border border-border/60 bg-card/40 px-2.5 text-[calc(10.5px*var(--font-scale))] font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-          >
-            {probing ? (
-              <CircleNotch className="size-3 animate-spin" />
-            ) : (
-              <Lightning className="size-3" />
-            )}
-            {t("mcp.testAll")}
-          </button>
-          <button
-            type="button"
-            onClick={() => addServer()}
-            className="flex h-8 items-center gap-1.5 rounded-lg border border-foreground/20 bg-foreground px-2.5 text-[calc(10.5px*var(--font-scale))] font-medium text-background transition-opacity hover:opacity-90"
-          >
-            <Plus weight="bold" className="size-3" />
-            {t("mcp.add")}
-          </button>
-        </div>
-      </div>
+      <SettingsHero
+        icon={<PlugsConnected className="size-5" />}
+        title={t("mcp.title")}
+        description={t("mcp.description")}
+      >
+        <button
+          type="button"
+          onClick={() => void runProbe()}
+          disabled={probing || servers.length === 0}
+          className="flex h-8 items-center gap-1.5 rounded-lg border border-border/60 bg-card/40 px-2.5 text-[calc(10.5px*var(--font-scale))] font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+        >
+          {probing ? (
+            <CircleNotch className="size-3 animate-spin" />
+          ) : (
+            <Lightning className="size-3" />
+          )}
+          {t("mcp.testAll")}
+        </button>
+        <button
+          type="button"
+          onClick={() => addServer()}
+          className="flex h-8 items-center gap-1.5 rounded-lg border border-foreground/20 bg-foreground px-2.5 text-[calc(10.5px*var(--font-scale))] font-medium text-background transition-opacity hover:opacity-90"
+        >
+          <Plus weight="bold" className="size-3" />
+          {t("mcp.add")}
+        </button>
+      </SettingsHero>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat
@@ -299,7 +289,7 @@ export function McpSkillsSettings({ workspacePath }: { workspacePath: string }) 
               {entry.label}
               <span
                 className={cn(
-                  "rounded-full px-1.5 py-px text-[calc(9px*var(--font-scale))] tabular-nums",
+                  "rounded-full px-1.5 py-px text-[calc(10px*var(--font-scale))] tabular-nums",
                   active
                     ? "bg-foreground/10 text-foreground"
                     : "bg-foreground/[0.04] text-muted-foreground",
@@ -383,19 +373,19 @@ export function McpSkillsSettings({ workspacePath }: { workspacePath: string }) 
                         </span>
                         <span
                           dir="ltr"
-                          className="shrink-0 rounded-md border border-border/60 bg-background px-1.5 py-px font-mono text-[calc(8.5px*var(--font-scale))] text-muted-foreground"
+                          className="shrink-0 rounded-md border border-border/60 bg-background px-1.5 py-px font-mono text-[calc(10px*var(--font-scale))] text-muted-foreground"
                         >
                           {server.transport === "sse" ? "SSE" : "stdio"}
                         </span>
                         {!server.enabled ? (
-                          <span className="shrink-0 rounded-md bg-muted px-1.5 py-px text-[calc(8.5px*var(--font-scale))] text-muted-foreground">
+                          <span className="shrink-0 rounded-md bg-muted px-1.5 py-px text-[calc(10px*var(--font-scale))] text-muted-foreground">
                             {t("mcp.disabled")}
                           </span>
                         ) : null}
                       </span>
                       <span
                         dir="ltr"
-                        className="mt-0.5 block truncate font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground/70"
+                        className="mt-0.5 block truncate font-mono text-[calc(10.5px*var(--font-scale))] text-muted-foreground/70"
                       >
                         {endpoint}
                       </span>
@@ -403,7 +393,7 @@ export function McpSkillsSettings({ workspacePath }: { workspacePath: string }) 
 
                     <span
                       className={cn(
-                        "hidden shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[calc(9px*var(--font-scale))] font-medium sm:flex",
+                        "hidden shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[calc(10px*var(--font-scale))] font-medium sm:flex",
                         statusTone(state),
                       )}
                     >
@@ -583,7 +573,7 @@ export function McpSkillsSettings({ workspacePath }: { workspacePath: string }) 
                           {t("mcp.test")}
                         </PrimaryButton>
                         {envCount > 0 ? (
-                          <span className="text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
+                          <span className="text-[calc(10.5px*var(--font-scale))] text-muted-foreground">
                             {t("mcp.envCount", { count: envCount })}
                           </span>
                         ) : null}
@@ -628,7 +618,7 @@ export function McpSkillsSettings({ workspacePath }: { workspacePath: string }) 
                               </span>
                             </p>
                             {probe.tools.length > 0 ? (
-                              <span className="rounded-full bg-muted px-1.5 py-px font-mono text-[calc(9px*var(--font-scale))] text-muted-foreground">
+                              <span className="rounded-full bg-muted px-1.5 py-px font-mono text-[calc(10px*var(--font-scale))] text-muted-foreground">
                                 {probe.tools.length}
                               </span>
                             ) : null}
@@ -636,7 +626,7 @@ export function McpSkillsSettings({ workspacePath }: { workspacePath: string }) 
 
                           {probe.tools.length > 0 ? (
                             <>
-                              <p className="mt-2 text-[calc(9px*var(--font-scale))] font-medium text-muted-foreground/70">
+                              <p className="mt-2 text-[calc(10px*var(--font-scale))] font-medium text-muted-foreground/70">
                                 {t("mcp.tools")}
                               </p>
                               <div className="mt-1 grid gap-1 sm:grid-cols-2">
@@ -649,12 +639,12 @@ export function McpSkillsSettings({ workspacePath }: { workspacePath: string }) 
                                     <span className="size-1 shrink-0 rounded-full bg-emerald-500/70" />
                                     <span
                                       dir="ltr"
-                                      className="truncate font-mono text-[calc(9.5px*var(--font-scale))] text-foreground/85"
+                                      className="truncate font-mono text-[calc(10.5px*var(--font-scale))] text-foreground/85"
                                     >
                                       {tool.name}
                                     </span>
                                     {tool.description ? (
-                                      <span className="ms-auto hidden min-w-0 max-w-[55%] truncate text-[calc(9px*var(--font-scale))] text-muted-foreground/60 sm:block">
+                                      <span className="ms-auto hidden min-w-0 max-w-[55%] truncate text-[calc(10px*var(--font-scale))] text-muted-foreground/60 sm:block">
                                         {tool.description}
                                       </span>
                                     ) : null}
@@ -663,7 +653,7 @@ export function McpSkillsSettings({ workspacePath }: { workspacePath: string }) 
                               </div>
                             </>
                           ) : (
-                            <p className="mt-1.5 text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
+                            <p className="mt-1.5 text-[calc(10.5px*var(--font-scale))] text-muted-foreground">
                               {t("mcp.noTools")}
                             </p>
                           )}
@@ -728,7 +718,7 @@ export function McpSkillsSettings({ workspacePath }: { workspacePath: string }) 
             </div>
 
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              <span className="text-[calc(9px*var(--font-scale))] font-medium text-muted-foreground/70">
+              <span className="text-[calc(10px*var(--font-scale))] font-medium text-muted-foreground/70">
                 {roots.length > 0 ? t("mcp.skillFolders") : null}
               </span>
               {roots.length > 0 ? (
@@ -736,7 +726,7 @@ export function McpSkillsSettings({ workspacePath }: { workspacePath: string }) 
                   <span
                     key={root}
                     dir="ltr"
-                    className="flex items-center gap-1 rounded-md border border-border/50 bg-background/70 px-1.5 py-0.5 font-mono text-[calc(9px*var(--font-scale))] text-muted-foreground"
+                    className="flex items-center gap-1 rounded-md border border-border/50 bg-background/70 px-1.5 py-0.5 font-mono text-[calc(10px*var(--font-scale))] text-muted-foreground"
                   >
                     {root}
                     <button
@@ -750,7 +740,7 @@ export function McpSkillsSettings({ workspacePath }: { workspacePath: string }) 
                   </span>
                 ))
               ) : (
-                <span className="text-[calc(9.5px*var(--font-scale))] text-muted-foreground/70">
+                <span className="text-[calc(10.5px*var(--font-scale))] text-muted-foreground/70">
                   {t("mcp.noFolders")}
                 </span>
               )}
@@ -806,7 +796,7 @@ export function McpSkillsSettings({ workspacePath }: { workspacePath: string }) 
                         <span className="truncate text-[calc(11.5px*var(--font-scale))] font-medium text-foreground">
                           {skill.name}
                         </span>
-                        <span className="shrink-0 rounded-md border border-border/60 bg-background px-1.5 py-px text-[calc(8.5px*var(--font-scale))] font-medium text-muted-foreground">
+                        <span className="shrink-0 rounded-md border border-border/60 bg-background px-1.5 py-px text-[calc(10px*var(--font-scale))] font-medium text-muted-foreground">
                           {skill.source === "builtin"
                             ? t("mcp.builtin")
                             : skill.source}
@@ -819,7 +809,7 @@ export function McpSkillsSettings({ workspacePath }: { workspacePath: string }) 
                       ) : null}
                       <p
                         dir="ltr"
-                        className="mt-1 truncate font-mono text-[calc(9px*var(--font-scale))] text-muted-foreground/60"
+                        className="mt-1 truncate font-mono text-[calc(10px*var(--font-scale))] text-muted-foreground/60"
                       >
                         {skill.path}
                       </p>

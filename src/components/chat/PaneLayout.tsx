@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
   type RefObject,
-  type ReactNode,
 } from "react";
 import {
   CaretDown,
@@ -18,7 +17,7 @@ import {
   TerminalWindow,
   X,
 } from "@phosphor-icons/react";
-import { ChatView } from "@/components/chat/ChatView";
+import { AgentChatView } from "@/components/chat/AgentChatView";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/context-menu";
 import { useI18n } from "@/lib/i18n";
 import { agentClose } from "@/lib/agent";
@@ -123,24 +122,7 @@ function SplitMenu({
   onAdd: (kind: PaneKind) => void;
 }) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 
   const Icon = orientation === "row" ? ColumnsPlusRight : RowsPlusBottom;
   const label =
@@ -148,62 +130,57 @@ function SplitMenu({
       ? t("pane.splitVertical")
       : t("pane.splitHorizontal");
 
-  const items: { kind: PaneKind; icon: ReactNode; label: string }[] = [
+  const items: ContextMenuItem[] = [
     {
-      kind: "chat",
+      id: "chat",
       icon: <ChatCircleDots className="size-3.5" />,
       label: t("pane.addChat"),
+      onSelect: () => onAdd("chat"),
     },
     {
-      kind: "terminal",
+      id: "terminal",
       icon: <TerminalWindow className="size-3.5" />,
       label: t("pane.addTerminal"),
+      onSelect: () => onAdd("terminal"),
     },
   ];
 
   return (
-    <div ref={rootRef} className="relative shrink-0">
+    <>
       <button
         type="button"
-        onClick={() => setOpen((current) => !current)}
+        onClick={(event) => {
+          if (menu) {
+            setMenu(null);
+            return;
+          }
+          const rect = event.currentTarget.getBoundingClientRect();
+          setMenu({ x: rect.left, y: rect.bottom + 4 });
+        }}
         aria-haspopup="menu"
-        aria-expanded={open}
+        aria-expanded={menu !== null}
         title={label}
         aria-label={label}
         className={cn(
-          "flex h-5 items-center gap-0.5 rounded px-1 text-muted-foreground transition-colors",
+          "flex h-6 items-center gap-0.5 rounded px-1.5 text-muted-foreground transition-colors",
           "hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-          open && "bg-muted text-foreground",
+          menu && "bg-muted text-foreground",
         )}
       >
         <Icon weight="regular" className="size-3.5" />
         <CaretDown weight="bold" className="size-2" />
       </button>
 
-      {open && (
-        <div
-          role="menu"
-          aria-label={label}
-          className="absolute end-0 top-full z-50 mt-1 w-40 overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-xl shadow-black/20 dark:shadow-black/50"
-        >
-          {items.map((item) => (
-            <button
-              key={item.kind}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                onAdd(item.kind);
-              }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-[calc(11px*var(--font-scale))] font-medium transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-            >
-              <span className="text-muted-foreground">{item.icon}</span>
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+      {menu ? (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          label={label}
+          items={items}
+          onClose={() => setMenu(null)}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -451,7 +428,9 @@ function PaneCell({
             canDrag && "cursor-grab touch-none select-none active:cursor-grabbing",
           )}
         >
-          <DotsSixVertical className="size-3 shrink-0 text-muted-foreground/60" />
+          {canDrag ? (
+            <DotsSixVertical className="size-3 shrink-0 text-muted-foreground/60" />
+          ) : null}
           {pane.kind === "chat" ? (
             <ChatCircleDots
               data-tauri-drag-region={minimal ? "" : undefined}
@@ -483,7 +462,7 @@ function PaneCell({
             }
             title={t("chat.search")}
             aria-label={t("chat.search")}
-            className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <MagnifyingGlass className="size-3" />
           </button>
@@ -509,23 +488,21 @@ function PaneCell({
             <button
               type="button"
               onClick={() => setClearTick((current) => current + 1)}
-              className="h-5 shrink-0 rounded border border-border/80 bg-background px-1 text-[calc(9.5px*var(--font-scale))] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="h-6 shrink-0 rounded border border-border/80 bg-background px-1.5 text-[calc(9.5px*var(--font-scale))] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
               {t("terminal.clear")}
             </button>
           </>
         ) : null}
 
-        <span
-          title={
-            count >= MAX_PANES
-              ? t("pane.limit", { count: MAX_PANES })
-              : undefined
-          }
-          className="shrink-0 font-mono text-[calc(8.5px*var(--font-scale))] text-muted-foreground/60"
-        >
-          {count}/{MAX_PANES}
-        </span>
+        {count >= MAX_PANES ? (
+          <span
+            title={t("pane.limit", { count: MAX_PANES })}
+            className="shrink-0 font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground"
+          >
+            {count}/{MAX_PANES}
+          </span>
+        ) : null}
 
         {count < MAX_PANES ? (
           <div className="flex shrink-0 items-center">
@@ -546,7 +523,7 @@ function PaneCell({
             onClick={() => onClose(pane.id)}
             title={t("pane.close")}
             aria-label={t("pane.close")}
-            className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-rose-500 hover:text-white"
+            className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-rose-500 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <X weight="bold" className="size-2.5" />
           </button>
@@ -560,7 +537,7 @@ function PaneCell({
         )}
       >
         {pane.kind === "chat" ? (
-          <ChatView
+          <AgentChatView
             tabId={pane.id}
             sessionId={pane.sessionId}
             workspacePath={workspacePath}

@@ -21,6 +21,7 @@ import {
   type OpenProjectRequest,
 } from "@/components/chat/OpenProjectDialog";
 import { AppErrorBoundary } from "@/components/AppErrorBoundary";
+import { ToastHost } from "@/components/ui/toasts";
 import { WorkspaceSidebar } from "@/components/chat/WorkspaceSidebar";
 import { FileTreeSidebar } from "@/components/chat/FileTreeSidebar";
 import { AppFooter } from "@/components/chat/AppFooter";
@@ -31,7 +32,11 @@ import { firstChatPaneId, useChatStatus } from "@/lib/chat-status";
 import { pickFolder } from "@/lib/folder-picker";
 import { I18nProvider, useI18n } from "@/lib/i18n";
 import { ThemeProvider, useTheme } from "@/lib/theme";
-import { SettingsProvider } from "@/lib/settings";
+import {
+  FONT_SIZE_DEFAULT,
+  SettingsProvider,
+  useFontSettings,
+} from "@/lib/settings";
 import {
   PreferencesProvider,
   matchesShortcut,
@@ -125,6 +130,19 @@ const initialTabs: Tab[] = [];
 function Shell() {
   const { t, isRTL } = useI18n();
   const { zoom, native } = useAppZoom();
+  const { setFontScale } = useFontSettings();
+
+  // Ctrl/Cmd+0 returns BOTH scalings to the standard 100%: the webview
+  // zoom (handled in useAppZoom) and the font scale.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === "0") {
+        setFontScale(FONT_SIZE_DEFAULT);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [setFontScale]);
   const { theme, setTheme } = useTheme();
   const { shortcuts, powerSaver, togglePowerSaver, lastAgentId, setLastAgentId } =
     usePreferences();
@@ -152,6 +170,26 @@ function Shell() {
       ? restored.filesOpen
       : typeof window === "undefined" || window.innerWidth >= 1180,
   );
+  // Shrinking the window below the startup thresholds folds the side
+  // panels away instead of squeezing the chat (expanding never reopens
+  // them on its own — the title-bar toggles stay in charge of that).
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const workspacesQuery = window.matchMedia("(max-width: 899px)");
+    const filesQuery = window.matchMedia("(max-width: 1179px)");
+    const apply = () => {
+      if (workspacesQuery.matches) setWorkspacesOpen(false);
+      if (filesQuery.matches) setFilesOpen(false);
+    };
+    apply();
+    workspacesQuery.addEventListener("change", apply);
+    filesQuery.addEventListener("change", apply);
+    return () => {
+      workspacesQuery.removeEventListener("change", apply);
+      filesQuery.removeEventListener("change", apply);
+    };
+  }, []);
+
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [openProjectOpen, setOpenProjectOpen] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
@@ -1285,6 +1323,8 @@ function Shell() {
           onClose={dismissOnboarding}
         />
 
+        <ToastHost />
+
         <CommandPalette
           open={paletteOpen}
           actions={paletteActions}
@@ -1296,7 +1336,7 @@ function Shell() {
             type="button"
             onClick={togglePowerSaver}
             title={t("power.hint", { shortcut: shortcuts.powerSaver })}
-            className="fixed start-1/2 top-1 z-[130] flex -translate-x-1/2 items-center gap-1.5 rounded-md border border-border/60 bg-popover/80 px-2 py-1 font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground opacity-0 shadow-sm backdrop-blur transition-opacity hover:opacity-100 focus-visible:opacity-100"
+            className="fixed start-1/2 top-1 z-[95] flex -translate-x-1/2 items-center gap-1.5 rounded-md border border-border/60 bg-popover/80 px-2 py-1 font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground opacity-0 shadow-sm backdrop-blur transition-opacity hover:opacity-100 focus-visible:opacity-100"
           >
             <BatteryCharging className="size-3" />
             {t("power.exit")}

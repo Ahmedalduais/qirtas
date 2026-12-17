@@ -10,6 +10,8 @@ import {
 } from "@phosphor-icons/react";
 import { useI18n } from "@/lib/i18n";
 import { useFocusTrap } from "@/lib/use-focus-trap";
+import { DialogShell } from "@/components/ui/dialog-shell";
+import { toast } from "@/lib/toast";
 import {
   deleteSession,
   downloadSessionExport,
@@ -174,6 +176,7 @@ export function SessionsDialog({
       const file = await exportSession(entry);
       await downloadSessionExport(file);
       flash(t("sessions.exported"));
+      toast.success(t("sessions.exported"));
     } catch {
       flash(t("sessions.error"));
     } finally {
@@ -197,14 +200,7 @@ export function SessionsDialog({
     "grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-40";
 
   return (
-    <div className="fixed inset-0 z-[65] flex items-center justify-center p-4">
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={t("sessions.close")}
-        onClick={onClose}
-        className="absolute inset-0 cursor-default bg-background/70 backdrop-blur-[2px]"
-      />
+    <DialogShell open={open} onClose={onClose} closeLabel={t("sessions.close")}>
 
       <div
         ref={panelRef}
@@ -416,6 +412,6 @@ export function SessionsDialog({
           </span>
         </div>
       </div>
-    </div>
+    </DialogShell>
   );
 }

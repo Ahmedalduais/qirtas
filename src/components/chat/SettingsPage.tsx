@@ -3,6 +3,7 @@ import {
   Database,
   GearSix,
   Info,
+  MagnifyingGlass,
   PlugsConnected,
   PuzzlePiece,
   Robot,
@@ -28,41 +29,68 @@ export type SettingsTab =
   | "data"
   | "about";
 
-const TABS: { id: SettingsTab; labelKey: TKey; icon: ReactNode }[] = [
+const TABS: {
+  id: SettingsTab;
+  labelKey: TKey;
+  icon: ReactNode;
+  /** Bilingual keywords the header search matches against. */
+  keywords: string[];
+}[] = [
   {
     id: "general",
     labelKey: "settings.tab.general",
     icon: <GearSix weight="regular" className="size-3.5" />,
+    keywords: [
+      "theme", "dark", "light", "appearance", "font", "density", "motion",
+      "language", "shortcuts", "power", "المظهر", "الداكن", "الفاتح", "الخط",
+      "الكثافة", "الحركة", "اللغة", "الاختصارات", "الطاقة",
+    ],
   },
   {
     id: "providers",
     labelKey: "settings.tab.providers",
     icon: <PlugsConnected weight="regular" className="size-3.5" />,
+    keywords: [
+      "api", "key", "model", "models", "provider", "add", "المزود",
+      "المفتاح", "النموذج", "النماذج", "إضافة",
+    ],
   },
   {
     id: "agents",
     labelKey: "settings.tab.agents",
     icon: <Robot weight="regular" className="size-3.5" />,
+    keywords: [
+      "agent", "model", "thinking", "reasoning", "tools", "prompt",
+      "memory", "permissions", "الوكيل", "النموذج", "التفكير", "الأدوات",
+      "الذاكرة", "الأذونات",
+    ],
   },
   {
     id: "mcp",
     labelKey: "settings.tab.mcp",
     icon: <PuzzlePiece weight="regular" className="size-3.5" />,
+    keywords: ["mcp", "skills", "skill", "server", "المهارات", "الخادم", "الخوادم"],
   },
   {
     id: "terminal",
     labelKey: "settings.tab.terminal",
     icon: <TerminalWindow weight="regular" className="size-3.5" />,
+    keywords: ["terminal", "shell", "font", "الطرفية", "الشل", "الخط"],
   },
   {
     id: "data",
     labelKey: "settings.tab.data",
     icon: <Database weight="regular" className="size-3.5" />,
+    keywords: [
+      "backup", "export", "import", "reset", "restore", "النسخ", "التصدير",
+      "الاستيراد", "إعادة", "البيانات",
+    ],
   },
   {
     id: "about",
     labelKey: "settings.tab.about",
     icon: <Info weight="regular" className="size-3.5" />,
+    keywords: ["about", "version", "update", "license", "الإصدار", "حول", "التحديث"],
   },
 ];
 
@@ -104,6 +132,26 @@ export function SettingsPage({
     onSectionChange?.(next);
   };
 
+  const [query, setQuery] = useState("");
+  const normalizedQuery = query.trim().toLowerCase();
+  const visibleTabs = normalizedQuery
+    ? TABS.filter(
+        (entry) =>
+          entry.keywords.some((keyword) =>
+            keyword.toLowerCase().includes(normalizedQuery),
+          ) || t(entry.labelKey).toLowerCase().includes(normalizedQuery),
+      )
+    : TABS;
+
+  // Jump to the first matching section as the query changes.
+  useEffect(() => {
+    if (!normalizedQuery || visibleTabs.length === 0) return;
+    if (!visibleTabs.some((entry) => entry.id === tab)) {
+      setTab(visibleTabs[0].id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [normalizedQuery]);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-background">
       <header className="flex shrink-0 items-center gap-3 border-b border-border/80 px-4 py-3">
@@ -121,6 +169,31 @@ export function SettingsPage({
         <span className="hidden text-[calc(10.5px*var(--font-scale))] text-muted-foreground sm:inline">
           {t("settings.autoSave")}
         </span>
+        <div className="relative hidden shrink-0 sm:block">
+          <MagnifyingGlass className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="text"
+            value={query}
+            dir="auto"
+            aria-label={t("settings.search")}
+            placeholder={t("settings.search")}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setQuery("");
+            }}
+            className="h-8 w-44 rounded-md border border-border bg-card/60 ps-7 pe-7 text-[calc(11.5px*var(--font-scale))] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring/60 lg:w-52"
+          />
+          {query ? (
+            <button
+              type="button"
+              aria-label={t("settings.close")}
+              onClick={() => setQuery("")}
+              className="absolute end-1 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <X weight="bold" className="size-3" />
+            </button>
+          ) : null}
+        </div>
         <button
           type="button"
           onClick={onClose}
@@ -137,7 +210,12 @@ export function SettingsPage({
         aria-label={t("settings.title")}
         className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border/70 bg-card/25 px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {TABS.map((entry) => {
+        {visibleTabs.length === 0 ? (
+          <span className="px-2 text-[calc(11px*var(--font-scale))] text-muted-foreground">
+            {t("settings.noResults")}
+          </span>
+        ) : null}
+        {visibleTabs.map((entry) => {
           const active = tab === entry.id;
           return (
             <button

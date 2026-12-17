@@ -104,7 +104,7 @@ export function AboutSettings() {
                     : ` · ${t("about.webPreview")}`}
                 </p>
               </div>
-              <span className="shrink-0 rounded-full border border-border px-2 py-0.5 font-mono text-[calc(9px*var(--font-scale))] text-muted-foreground">
+              <span className="shrink-0 rounded-full border border-border px-2 py-0.5 font-mono text-[calc(10px*var(--font-scale))] text-muted-foreground">
                 {t("app.alpha")}
               </span>
             </div>
@@ -156,7 +156,7 @@ export function AboutSettings() {
                   {entry.name}
                 </span>
                 <div className="flex shrink-0 items-center gap-2">
-                  <span className="font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
+                  <span className="font-mono text-[calc(10.5px*var(--font-scale))] text-muted-foreground">
                     {entry.license}
                   </span>
                   <button

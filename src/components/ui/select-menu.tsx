@@ -44,7 +44,38 @@ export function SelectMenu({
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        return;
+      }
+      if (
+        event.key !== "ArrowDown" &&
+        event.key !== "ArrowUp" &&
+        event.key !== "Home" &&
+        event.key !== "End"
+      ) {
+        return;
+      }
+      const items = [
+        ...(rootRef.current?.querySelectorAll<HTMLButtonElement>(
+          "button[role='option']",
+        ) ?? []),
+      ];
+      if (items.length === 0) return;
+      event.preventDefault();
+      const current = items.indexOf(
+        document.activeElement as HTMLButtonElement,
+      );
+      let next = 0;
+      if (event.key === "ArrowDown") {
+        next = current < 0 ? 0 : (current + 1) % items.length;
+      } else if (event.key === "ArrowUp") {
+        next =
+          current < 0 ? items.length - 1 : (current - 1 + items.length) % items.length;
+      } else if (event.key === "End") {
+        next = items.length - 1;
+      }
+      items[next]?.focus();
     };
 
     document.addEventListener("pointerdown", onPointerDown);

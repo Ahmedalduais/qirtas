@@ -145,7 +145,7 @@ export function GeneralSettings() {
     FONT_FAMILIES.find((font) => font.id === fontFamily) ?? FONT_FAMILIES[0];
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-[880px] space-y-4">
       <SettingsHero
         icon={<GearSix weight="regular" className="size-5" />}
         title={t("settings.tab.general")}
@@ -156,9 +156,9 @@ export function GeneralSettings() {
         </span>
       </SettingsHero>
 
-      <div className="columns-1 gap-3 xl:columns-2">
+      <div className="flex flex-col gap-3">
         <SettingsSection
-          className="mb-3 break-inside-avoid"
+         
           icon={<Translate className="size-4" />}
           title={t("settings.language")}
           description={t("settings.languageDesc")}
@@ -176,7 +176,7 @@ export function GeneralSettings() {
         </SettingsSection>
 
         <SettingsSection
-          className="mb-3 break-inside-avoid"
+         
           icon={theme === "dark" ? <Moon className="size-4" /> : <Sun className="size-4" />}
           title={t("settings.appearance")}
           description={t("settings.appearanceDesc")}
@@ -200,7 +200,7 @@ export function GeneralSettings() {
         </SettingsSection>
 
       <SettingsSection
-        className="mb-3 break-inside-avoid"
+       
         icon={<TextAa className="size-4" />}
         title={t("settings.font")}
         description={t("settings.fontDesc")}
@@ -246,7 +246,7 @@ export function GeneralSettings() {
             <div
               role="listbox"
               aria-label={t("settings.font")}
-              className="animate-menu-in absolute inset-x-0 top-full z-30 mt-1 max-h-44 overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-2xl shadow-black/20 dark:shadow-black/50"
+              className="animate-menu-in absolute inset-x-0 top-full z-50 mt-1 max-h-44 overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-2xl shadow-black/20 dark:shadow-black/50"
             >
               {FONT_FAMILIES.map((option) => {
                 const selected = option.id === fontFamily;
@@ -319,7 +319,7 @@ export function GeneralSettings() {
       </SettingsSection>
 
       <SettingsSection
-        className="mb-3 break-inside-avoid"
+       
         icon={<Palette className="size-4" />}
         title={t("settings.interface")}
         description={t("settings.interfaceDesc")}
@@ -402,7 +402,7 @@ export function GeneralSettings() {
       </SettingsSection>
 
       <SettingsSection
-        className="mb-3 break-inside-avoid"
+       
         icon={<Keyboard className="size-4" />}
         title={t("settings.shortcuts")}
         description={t("settings.shortcutsDesc")}
@@ -436,7 +436,7 @@ export function GeneralSettings() {
       </SettingsSection>
 
       <SettingsSection
-        className="mb-3 break-inside-avoid"
+       
         icon={<GearSix className="size-4" />}
         title={t("settings.advanced")}
         description={t("settings.advancedDesc")}

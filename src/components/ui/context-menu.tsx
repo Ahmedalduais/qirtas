@@ -52,7 +52,36 @@ export function ContextMenu({ x, y, items, label, onClose }: ContextMenuProps) {
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
+        return;
       }
+      if (
+        event.key !== "ArrowDown" &&
+        event.key !== "ArrowUp" &&
+        event.key !== "Home" &&
+        event.key !== "End"
+      ) {
+        return;
+      }
+      const items = [
+        ...(ref.current?.querySelectorAll<HTMLButtonElement>(
+          "button:not(:disabled)",
+        ) ?? []),
+      ];
+      if (items.length === 0) return;
+      event.preventDefault();
+      const current = items.indexOf(
+        document.activeElement as HTMLButtonElement,
+      );
+      let next = 0;
+      if (event.key === "ArrowDown") {
+        next = current < 0 ? 0 : (current + 1) % items.length;
+      } else if (event.key === "ArrowUp") {
+        next =
+          current < 0 ? items.length - 1 : (current - 1 + items.length) % items.length;
+      } else if (event.key === "End") {
+        next = items.length - 1;
+      }
+      items[next]?.focus();
     };
     const dismiss = () => onClose();
 
@@ -78,7 +107,7 @@ export function ContextMenu({ x, y, items, label, onClose }: ContextMenuProps) {
       role="menu"
       aria-label={label}
       style={{ left: position.left, top: position.top }}
-      className="fixed z-[120] min-w-44 overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-xl shadow-black/20 dark:shadow-black/50"
+      className="fixed z-50 min-w-44 overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-xl shadow-black/20 dark:shadow-black/50"
     >
       {items.map((item) => (
         <button

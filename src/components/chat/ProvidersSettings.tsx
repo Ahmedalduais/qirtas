@@ -330,7 +330,7 @@ export function ProvidersSettings() {
             {showAddMenu ? (
               <div
                 role="menu"
-                className="absolute inset-x-0 top-full z-20 mt-1.5 overflow-hidden rounded-xl border border-border/70 bg-popover p-1 shadow-lg"
+                className="absolute inset-x-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border border-border/70 bg-popover p-1 shadow-lg"
               >
                 {(Object.keys(PROVIDER_KEYS) as ProviderKind[]).map((kind) => (
                   <button

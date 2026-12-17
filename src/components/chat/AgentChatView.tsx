@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowClockwise,
   ArrowsCounterClockwise,
   CaretDown,
   CircleNotch,
@@ -14,6 +13,7 @@ import { ChangesDialog } from "@/components/chat/ChangesDialog";
 import { HooksPanel, SubAgentPanel } from "@/components/chat/ActivityPanels";
 import { Composer } from "@/components/chat/Composer";
 import { MessageList } from "@/components/chat/Messages";
+import { PanelCard } from "@/components/chat/PanelCard";
 import { ProfileProposalPanel } from "@/components/chat/ProfileProposalPanel";
 import { TasksPanel } from "@/components/chat/TasksPanel";
 import { useAgentChat } from "@/lib/agent-chat";
@@ -105,10 +105,10 @@ export function AgentChatView({
   const [changeCount, setChangeCount] = useState(0);
   const [usageOpen, setUsageOpen] = useState(false);
   const usageRef = useRef<HTMLDivElement>(null);
-  const [tasksOpen, setTasksOpen] = useState(true);
+  const [tasksOpen, setTasksOpen] = useState(false);
   const [questionOpen, setQuestionOpen] = useState(true);
   const [approvalOpen, setApprovalOpen] = useState(true);
-  const [agentsOpen, setAgentsOpen] = useState(true);
+  const [agentsOpen, setAgentsOpen] = useState(false);
   const [hooksOpen, setHooksOpen] = useState(false);
   const [fixError, setFixError] = useState<string | null>(null);
   const [proposalSaving, setProposalSaving] = useState(false);
@@ -328,6 +328,7 @@ export function AgentChatView({
         imageProgress={chat.imageProgress}
         onSuggestion={handleSuggestion}
         onRegenerate={() => chat.regenerate()}
+        onRetry={chat.canRetry && hasKey && !modelProblem ? chat.retry : undefined}
       />
 
       <div
@@ -337,7 +338,7 @@ export function AgentChatView({
         )}
       >
         <div className="pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-background/0 to-background" />
-        <div className={cn("relative mx-auto w-full", minimal ? "" : "max-w-[880px]")}>
+        <div className={cn("relative mx-auto w-full", minimal ? "" : "max-w-[768px]")}>
           {!minimal && (chat.subagents.length > 0 || chat.hooks.length > 0) ? (
             <div className="mb-2 space-y-1.5">
               {chat.subagents.length > 0 ? (
@@ -359,7 +360,7 @@ export function AgentChatView({
 
           {chat.tasks.length > 0 &&
           (chat.busy || chat.tasks.some((task) => task.status !== "done")) ? (
-            <div className={minimal ? "mb-1" : "mb-2"}>
+            <div className={minimal ? "mb-1" : "mb-1.5"}>
               <TasksPanel
                 tasks={chat.tasks}
                 open={tasksOpen}
@@ -369,7 +370,7 @@ export function AgentChatView({
           ) : null}
 
           {chat.question ? (
-            <div className={minimal ? "mb-1" : "mb-2"}>
+            <div className={minimal ? "mb-1" : "mb-1.5"}>
               <AskUserPanel
                 key={chat.question.requestId}
                 questions={chat.question.questions}
@@ -382,51 +383,39 @@ export function AgentChatView({
           ) : null}
 
           {!hasKey ? (
-            <div className="mb-2 rounded-xl bg-background/55 px-3.5 py-2.5 text-[calc(11.5px*var(--font-scale))] leading-5 text-foreground/80 ring-1 ring-inset ring-border/60">
-              {t("agent.noKey", { provider: provider.name })}
-            </div>
-          ) : null}
-
-          {chat.canRetry && hasKey && !modelProblem ? (
-            <div className="mb-2 flex items-center gap-2 rounded-xl bg-background/55 px-3.5 py-2 ring-1 ring-inset ring-border/60">
-              <span className="min-w-0 flex-1 truncate text-[calc(11px*var(--font-scale))] text-foreground/85">
-                {t("agent.retryHint")}
-              </span>
-              <button
-                type="button"
-                onClick={chat.retry}
-                className="flex shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[calc(10.5px*var(--font-scale))] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                <ArrowClockwise className="size-3" />
-                {t("agent.retry")}
-              </button>
-            </div>
+            <PanelCard className="mb-1.5" animate={false}>
+              <p className="px-3.5 py-2.5 text-[calc(11.5px*var(--font-scale))] leading-5 text-foreground/85">
+                {t("agent.noKey", { provider: provider.name })}
+              </p>
+            </PanelCard>
           ) : null}
 
           {hasKey && modelProblem ? (
-            <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-background/55 px-3.5 py-2 ring-1 ring-inset ring-border/60">
-              <span className="min-w-0 flex-1 text-[calc(11px*var(--font-scale))] leading-5 text-foreground/85">
-                {provider.model.trim()
-                  ? t("agent.modelMismatch", {
-                      model: provider.model,
-                      provider: provider.name,
-                    })
-                  : t("agent.modelMissing", { provider: provider.name })}
-              </span>
-              <button
-                type="button"
-                onClick={() => void fixModel()}
-                disabled={fixing}
-                className="flex shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[calc(10.5px*var(--font-scale))] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
-              >
-                {fixing ? (
-                  <CircleNotch className="size-3 animate-spin" />
-                ) : (
-                  <MagicWand className="size-3" />
-                )}
-                {t("agent.fixModel")}
-              </button>
-            </div>
+            <PanelCard className="mb-1.5" animate={false}>
+              <div className="flex flex-wrap items-center gap-2 px-3.5 py-2.5">
+                <span className="min-w-0 flex-1 text-[calc(11px*var(--font-scale))] leading-5 text-foreground/85">
+                  {provider.model.trim()
+                    ? t("agent.modelMismatch", {
+                        model: provider.model,
+                        provider: provider.name,
+                      })
+                    : t("agent.modelMissing", { provider: provider.name })}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void fixModel()}
+                  disabled={fixing}
+                  className="flex shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[calc(10.5px*var(--font-scale))] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
+                >
+                  {fixing ? (
+                    <CircleNotch className="size-3 animate-spin" />
+                  ) : (
+                    <MagicWand className="size-3" />
+                  )}
+                  {t("agent.fixModel")}
+                </button>
+              </div>
+            </PanelCard>
           ) : null}
 
           {fixError ? (
@@ -436,28 +425,30 @@ export function AgentChatView({
           ) : null}
 
           {!minimal && chat.planMode && chat.planReady && !chat.busy ? (
-            <div className="mb-2 flex items-center gap-2 rounded-lg border border-border/70 bg-card/70 px-2.5 py-1.5">
-              <span className="grid size-4 shrink-0 place-items-center rounded-[3px] bg-foreground text-background">
-                <ListChecks className="size-2.5" />
-              </span>
-              <span className="min-w-0 flex-1 truncate text-[calc(11px*var(--font-scale))] text-foreground/80">
-                {t("plan.ready")}
-              </span>
-              <button
-                type="button"
-                onClick={chat.approvePlan}
-                className="h-7 shrink-0 rounded-md bg-foreground px-2.5 text-[calc(10.5px*var(--font-scale))] font-semibold text-background transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                {t("plan.approve")}
-              </button>
-              <button
-                type="button"
-                onClick={chat.cancelPlan}
-                className="h-7 shrink-0 rounded-md px-2 text-[calc(10.5px*var(--font-scale))] text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                {t("plan.cancel")}
-              </button>
-            </div>
+            <PanelCard className="mb-1.5" animate={false}>
+              <div className="flex items-center gap-2 px-3 py-2">
+                <span className="grid size-4 shrink-0 place-items-center rounded-[3px] bg-foreground text-background">
+                  <ListChecks className="size-2.5" />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[calc(11px*var(--font-scale))] text-foreground/80">
+                  {t("plan.ready")}
+                </span>
+                <button
+                  type="button"
+                  onClick={chat.approvePlan}
+                  className="h-7 shrink-0 rounded-md bg-foreground px-2.5 text-[calc(10.5px*var(--font-scale))] font-semibold text-background transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  {t("plan.approve")}
+                </button>
+                <button
+                  type="button"
+                  onClick={chat.cancelPlan}
+                  className="h-7 shrink-0 rounded-md px-2 text-[calc(10.5px*var(--font-scale))] text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  {t("plan.cancel")}
+                </button>
+              </div>
+            </PanelCard>
           ) : null}
 
           <div
@@ -483,7 +474,7 @@ export function AgentChatView({
             ) : null}
 
             {chat.approval ? (
-              <div className="px-2 pt-2 pb-2">
+              <div className="px-2 pt-2 pb-1.5">
                 {chat.approvals.length > 1 ? (
                   <p className="pb-1 ps-1 text-[calc(11px*var(--font-scale))] font-medium text-muted-foreground">
                     {t("agent.approvalsWaiting", {
@@ -596,7 +587,7 @@ export function AgentChatView({
                     <div
                       role="dialog"
                       aria-label={t("agent.usageTitle")}
-                      className="absolute bottom-full start-0 z-30 mb-1.5 w-60 rounded-lg border border-border/80 bg-popover p-2.5 font-mono text-[calc(9.5px*var(--font-scale))] text-popover-foreground shadow-lg"
+                      className="absolute bottom-full start-0 z-50 mb-1.5 w-60 rounded-lg border border-border/80 bg-popover p-2.5 font-mono text-[calc(9.5px*var(--font-scale))] text-popover-foreground shadow-lg"
                     >
                       <div className="mb-1.5 text-[calc(9px*var(--font-scale))] font-semibold uppercase tracking-wider text-muted-foreground">
                         {t("agent.usageTitle")}

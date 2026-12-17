@@ -9,6 +9,7 @@ import {
 } from "@phosphor-icons/react";
 import { useI18n } from "@/lib/i18n";
 import { useFocusTrap } from "@/lib/use-focus-trap";
+import { DialogShell } from "@/components/ui/dialog-shell";
 import { diffLines, diffStats } from "@/lib/text-diff";
 import { cn } from "@/lib/utils";
 import {
@@ -59,6 +60,15 @@ export function ChangesDialog({
   const { t } = useI18n();
   const panelRef = useRef<HTMLDivElement>(null);
   useFocusTrap(open, panelRef);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
 
   const [turns, setTurns] = useState<CheckpointTurn[]>([]);
   const [loading, setLoading] = useState(false);
@@ -157,14 +167,7 @@ export function ChangesDialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[66] flex items-center justify-center p-4">
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={t("changes.close")}
-        onClick={onClose}
-        className="absolute inset-0 cursor-default bg-background/70 backdrop-blur-[2px]"
-      />
+    <DialogShell open={open} onClose={onClose} closeLabel={t("changes.close")}>
 
       <div
         ref={panelRef}
@@ -401,6 +404,6 @@ export function ChangesDialog({
           )}
         </div>
       </div>
-    </div>
+    </DialogShell>
   );
 }

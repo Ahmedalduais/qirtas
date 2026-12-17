@@ -43,11 +43,11 @@ export function SubAgentPanel({ agents, open, onToggle }: SubAgentPanelProps) {
         label={t("agent.subAgentsTitle")}
       />
       <PanelBody open={open}>
-        <ul className="px-2 py-1.5">
+        <ul className="px-1.5 py-1">
           {agents.map((agent) => (
             <li
               key={agent.id}
-              className="flex min-h-8 items-start gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-foreground/[0.03]"
+              className="flex min-h-7 items-start gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-foreground/[0.03]"
             >
               <span className="mt-px grid size-3.5 shrink-0 place-items-center">
                 {agent.running ? (
@@ -119,11 +119,11 @@ export function HooksPanel({ hooks, open, onToggle }: HooksPanelProps) {
         label={t("agent.hooksTitle")}
       />
       <PanelBody open={open}>
-        <ul className="max-h-40 overflow-y-auto px-2 py-1.5">
+        <ul className="max-h-40 overflow-y-auto px-1.5 py-1">
           {hooks.map((entry) => (
             <li
               key={entry.id}
-              className="flex min-h-8 items-center gap-2.5 rounded-lg px-2 py-1 transition-colors hover:bg-foreground/[0.03]"
+              className="flex min-h-7 items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-foreground/[0.03]"
             >
               {entry.blocked ? (
                 <Prohibit

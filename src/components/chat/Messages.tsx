@@ -1,7 +1,9 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowClockwise,
+  ArrowDown,
   ArrowSquareOut,
+  ArrowUp,
   CaretDown,
   Check,
   Circle,
@@ -17,6 +19,7 @@ import { Markdown } from "@/components/chat/Markdown";
 import { toolAction } from "@/lib/tool-display";
 import { useI18n, type TKey } from "@/lib/i18n";
 import { formatNumber } from "@/lib/format";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Collapse } from "@/components/ui/collapse";
 
@@ -258,7 +261,10 @@ function MessageActions({
         </button>
         <button
           type="button"
-          onClick={() => downloadReply(text)}
+          onClick={() => {
+            downloadReply(text);
+            toast.success(t("toast.saved"));
+          }}
           title={t("chat.save")}
           aria-label={t("chat.save")}
           className={iconButtonClass()}
@@ -272,13 +278,14 @@ function MessageActions({
 
 function ReasoningBlock({ message }: { message: Extract<ChatMessage, { kind: "reasoning" }> }) {
   const { t } = useI18n();
+  // Thinking stays folded by default; the user opens it on purpose.
   const [open, setOpen] = useState(false);
 
   return (
     <div className="group/step">
       <button
         type="button"
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => setOpen(!open)}
         aria-expanded={open}
         title={open ? t("reasoning.hide") : t("reasoning.show")}
         className="flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-start transition-colors hover:bg-muted/30"
@@ -306,12 +313,14 @@ function ReasoningBlock({ message }: { message: Extract<ChatMessage, { kind: "re
         />
       </button>
       <Collapse open={open}>
-        <p
+        <div
           dir="auto"
-          className="ms-3 whitespace-pre-wrap break-words border-s border-border/40 py-1 ps-2.5 pe-1 text-[calc(11.5px*var(--font-scale))] leading-5 text-muted-foreground"
+          className="ms-3 mt-1 max-h-72 overflow-y-auto border-s-2 border-border/60 py-1 pe-2 ps-3"
         >
-          {message.text || (message.thoughtKey ? t(message.thoughtKey) : "")}
-        </p>
+          <p className="whitespace-pre-wrap break-words text-[calc(11.5px*var(--font-scale))] leading-6 text-muted-foreground/90">
+            {message.text || (message.thoughtKey ? t(message.thoughtKey) : "")}
+          </p>
+        </div>
       </Collapse>
     </div>
   );
@@ -341,7 +350,27 @@ function diffPreview(lines: DiffLine[]): DiffPreview | null {
   };
 }
 
-function DiffRow({ line, index }: { line: DiffLine; index: number }) {
+/**
+ * Real new-file line numbers for a diff, tracked from the `@@ … +start @@`
+ * hunk headers. Deletions and hunk headers get none (blank gutter); added
+ * and context lines consume the next new-file number.
+ */
+function diffLineNumbers(lines: DiffLine[]): (number | null)[] {
+  let next = 1;
+  return lines.map((line) => {
+    if (line.kind === "hunk") {
+      const match = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line.text.trim());
+      if (match) next = Number(match[1]);
+      return null;
+    }
+    if (line.kind === "del") return null;
+    const current = next;
+    next += 1;
+    return current;
+  });
+}
+
+function DiffRow({ line, number }: { line: DiffLine; number: number | null }) {
   if (line.kind === "hunk") {
     return (
       <div className="flex bg-muted/60 py-0.5">
@@ -363,8 +392,8 @@ function DiffRow({ line, index }: { line: DiffLine; index: number }) {
         line.kind === "del" && "bg-rose-500/[0.08] dark:bg-rose-400/[0.09]",
       )}
     >
-      <span className="w-8 shrink-0 select-none pe-2 text-end text-[calc(9.5px*var(--font-scale))] leading-[calc(19px*var(--font-scale))] text-muted-foreground/50">
-        {index + 1}
+      <span className="w-8 shrink-0 select-none pe-2 text-end text-[calc(9.5px*var(--font-scale))] leading-[calc(19px*var(--font-scale))] text-muted-foreground/80">
+        {number ?? ""}
       </span>
       <span
         className={cn(
@@ -392,18 +421,21 @@ function DiffRow({ line, index }: { line: DiffLine; index: number }) {
 
 function EditBlock({ message }: { message: Extract<ChatMessage, { kind: "edit" }> }) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(message.applying);
+  // Open while applying; collapse on completion unless the user opened it.
+  const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const [expanded, setExpanded] = useState(false);
   const { spec, applying } = message;
+  const open = userOpen ?? applying;
   const isWrite = toolAction(message.toolName).kind === "write";
   const preview = diffPreview(spec.lines);
+  const lineNumbers = diffLineNumbers(spec.lines);
 
   return (
     <div className="group/tool">
       <div className="flex items-center gap-1.5 rounded px-1 py-[3px] transition-colors hover:bg-muted/30">
         <button
           type="button"
-          onClick={() => setOpen((current) => !current)}
+          onClick={() => setUserOpen(!open)}
           aria-expanded={open}
           title={open ? t("edit.hide") : t("edit.show")}
           className="flex min-w-0 flex-1 items-center gap-1.5 text-start"
@@ -485,7 +517,7 @@ function EditBlock({ message }: { message: Extract<ChatMessage, { kind: "edit" }
               {preview && !expanded ? (
                 <>
                   {preview.head.map((line, index) => (
-                    <DiffRow key={index} line={line} index={index} />
+                    <DiffRow key={index} line={line} number={lineNumbers[index]} />
                   ))}
                   <div className="flex bg-muted/40 py-0.5">
                     <span className="w-8 shrink-0" />
@@ -498,13 +530,15 @@ function EditBlock({ message }: { message: Extract<ChatMessage, { kind: "edit" }
                     <DiffRow
                       key={`tail-${index}`}
                       line={line}
-                      index={preview.head.length + preview.hidden + index}
+                      number={
+                        lineNumbers[preview.head.length + preview.hidden + index]
+                      }
                     />
                   ))}
                 </>
               ) : (
                 spec.lines.map((line, index) => (
-                  <DiffRow key={index} line={line} index={index} />
+                  <DiffRow key={index} line={line} number={lineNumbers[index]} />
                 ))
               )}
             </div>
@@ -539,7 +573,8 @@ function EditBlock({ message }: { message: Extract<ChatMessage, { kind: "edit" }
 
 function ToolBlock({ message }: { message: Extract<ChatMessage, { kind: "tool" }> }) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
+  const [userOpen, setUserOpen] = useState<boolean | null>(null);
+  const outputRef = useRef<HTMLPreElement>(null);
   const { status } = message;
   const hasOutput = Boolean(message.output);
   const failed = status === "error" || status === "denied";
@@ -570,9 +605,17 @@ function ToolBlock({ message }: { message: Extract<ChatMessage, { kind: "tool" }
       : null;
   const opensFile =
     action.kind === "read" || action.kind === "write" || action.kind === "edit";
+  // Running shell commands stream their output live: auto-open the block and
+  // keep the tail pinned. Everything else opens only on demand.
+  const open = userOpen ?? (isRun && running);
+
+  useEffect(() => {
+    const node = outputRef.current;
+    if (node && running && open) node.scrollTop = node.scrollHeight;
+  }, [message.output, running, open]);
 
   const toggle = () => {
-    if (canExpand) setOpen((current) => !current);
+    if (canExpand) setUserOpen(!open);
   };
 
   return (
@@ -596,12 +639,12 @@ function ToolBlock({ message }: { message: Extract<ChatMessage, { kind: "tool" }
             {t(label)}
           </span>
           {pending ? (
-            <span className="shrink-0 rounded border border-amber-500/30 bg-amber-500/10 px-1 py-px font-mono text-[calc(8.5px*var(--font-scale))] text-amber-700 dark:text-amber-400">
+            <span className="shrink-0 rounded border border-amber-500/30 bg-amber-500/10 px-1 py-px font-mono text-[calc(9.5px*var(--font-scale))] text-amber-700 dark:text-amber-400">
               {t("tool.action.waiting")}
             </span>
           ) : null}
           {failed ? (
-            <span className="shrink-0 font-mono text-[calc(8.5px*var(--font-scale))] text-rose-600 dark:text-rose-400">
+            <span className="shrink-0 font-mono text-[calc(9.5px*var(--font-scale))] text-rose-600 dark:text-rose-400">
               {status === "denied" ? t("approval.denied") : t("tool.failed")}
             </span>
           ) : null}
@@ -616,28 +659,28 @@ function ToolBlock({ message }: { message: Extract<ChatMessage, { kind: "tool" }
           {message.range ? (
             <span
               dir="ltr"
-              className="shrink-0 rounded border border-border/60 bg-muted/30 px-1 py-px font-mono text-[calc(8.5px*var(--font-scale))] text-muted-foreground"
+              className="shrink-0 rounded border border-border/60 bg-muted/30 px-1 py-px font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground"
             >
               {message.range}
             </span>
           ) : null}
           {skillFormat ? (
-            <span className="shrink-0 rounded border border-border/60 bg-muted/30 px-1 py-px font-mono text-[calc(8.5px*var(--font-scale))] text-muted-foreground">
+            <span className="shrink-0 rounded border border-border/60 bg-muted/30 px-1 py-px font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
               {skillFormat}
             </span>
           ) : null}
           {savings !== null ? (
-            <span className="shrink-0 font-mono text-[calc(8.5px*var(--font-scale))] text-emerald-700/80 dark:text-emerald-400/80">
+            <span className="shrink-0 font-mono text-[calc(9.5px*var(--font-scale))] text-emerald-700/80 dark:text-emerald-400/80">
               −{savings}%
             </span>
           ) : null}
           {message.metaKey && !running ? (
-            <span className="shrink-0 font-mono text-[calc(8.5px*var(--font-scale))] text-muted-foreground/60">
+            <span className="shrink-0 font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
               {t(message.metaKey, { count: message.metaCount ?? 0 })}
             </span>
           ) : null}
           {!running && message.duration ? (
-            <span className="shrink-0 font-mono text-[calc(9px*var(--font-scale))] text-muted-foreground/50">
+            <span className="shrink-0 font-mono text-[calc(10px*var(--font-scale))] tabular-nums text-muted-foreground">
               {message.duration}
             </span>
           ) : null}
@@ -653,7 +696,7 @@ function ToolBlock({ message }: { message: Extract<ChatMessage, { kind: "tool" }
         </button>
 
         {isRun && failed ? (
-          <span className="shrink-0 rounded bg-rose-500/10 px-1 font-mono text-[calc(8.5px*var(--font-scale))] text-rose-600 dark:text-rose-400">
+          <span className="shrink-0 rounded bg-rose-500/10 px-1 font-mono text-[calc(9.5px*var(--font-scale))] text-rose-600 dark:text-rose-400">
             {t("tool.exit")}
           </span>
         ) : null}
@@ -693,6 +736,7 @@ function ToolBlock({ message }: { message: Extract<ChatMessage, { kind: "tool" }
               </code>
             </div>
             <pre
+              ref={outputRef}
               dir="ltr"
               className="code-surface max-h-56 overflow-auto px-2.5 py-2 font-mono text-[calc(11px*var(--font-scale))] leading-[calc(19px*var(--font-scale))] text-[var(--code-fg)]"
             >
@@ -718,16 +762,40 @@ function ToolBlock({ message }: { message: Extract<ChatMessage, { kind: "tool" }
 
 function ErrorBlock({
   message,
+  onRetry,
 }: {
   message: Extract<ChatMessage, { kind: "error" }>;
+  /** Resumable retry for the latest failure; rendered as a small action
+      inside the error event itself, like the message action buttons. */
+  onRetry?: () => void;
 }) {
   const { t } = useI18n();
+  // Capacity blips (429/503…) get their explanation inside the card instead
+  // of a separate separator notice after it.
+  const providerBusy =
+    /(^|\D)(429|503)(\D|$)|unavailable|resource_exhausted|high demand|overloaded/i.test(
+      message.text,
+    );
   return (
     <div className="animate-rise flex gap-2 rounded-lg border border-rose-500/25 bg-rose-500/[0.06] px-3 py-2">
       <X weight="bold" className="mt-0.5 size-3.5 shrink-0 text-rose-500" />
-      <div className="min-w-0">
-        <div className="font-mono text-[calc(9.5px*var(--font-scale))] font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">
-          {t("agent.error")}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[calc(9.5px*var(--font-scale))] font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+            {t("agent.error")}
+          </span>
+          {onRetry ? (
+            <button
+              type="button"
+              onClick={onRetry}
+              title={t("agent.retryHint")}
+              aria-label={t("agent.retry")}
+              className="ms-auto flex shrink-0 items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[calc(10px*var(--font-scale))] font-medium text-rose-600 transition-colors hover:bg-rose-500/20 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring dark:text-rose-400"
+            >
+              <ArrowClockwise className="size-3" />
+              {t("agent.retry")}
+            </button>
+          ) : null}
         </div>
         <p
           dir="auto"
@@ -735,6 +803,11 @@ function ErrorBlock({
         >
           {message.text}
         </p>
+        {providerBusy ? (
+          <p className="mt-1 text-[calc(10.5px*var(--font-scale))] leading-5 text-muted-foreground">
+            {t("agent.providerBusy")}
+          </p>
+        ) : null}
       </div>
     </div>
   );
@@ -761,6 +834,34 @@ function NoticeLine({
 /* ------------------------------------------------------------------ */
 /* Activity group                                                      */
 /* ------------------------------------------------------------------ */
+
+/** Day divider for long/restored transcripts: اليوم / أمس / full date. */
+function DateSeparator({ at }: { at: number }) {
+  const { t, lang } = useI18n();
+  const date = new Date(at);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const label =
+    date.toDateString() === today.toDateString()
+      ? t("chat.today")
+      : date.toDateString() === yesterday.toDateString()
+        ? t("chat.yesterday")
+        : new Intl.DateTimeFormat(lang === "ar" ? "ar-u-nu-latn" : "en", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          }).format(date);
+  return (
+    <div className="flex items-center gap-2 py-0.5" role="separator">
+      <span className="h-px flex-1 bg-border/60" />
+      <span className="text-[calc(10px*var(--font-scale))] font-medium text-muted-foreground">
+        {label}
+      </span>
+      <span className="h-px flex-1 bg-border/60" />
+    </div>
+  );
+}
 
 type ActivityItem = Extract<ChatMessage, { kind: "reasoning" | "tool" | "edit" }>;
 
@@ -846,20 +947,6 @@ function liveStep(items: ActivityItem[]) {
   return null;
 }
 
-function activityState(items: ActivityItem[]): StepState {
-  if (items.some(isLive)) return "running";
-  if (
-    items.some(
-      (item) =>
-        item.kind === "tool" &&
-        (item.status === "error" || item.status === "denied"),
-    )
-  ) {
-    return "error";
-  }
-  return "success";
-}
-
 function stepDetail(item: ActivityItem): string | undefined {
   if (item.kind === "tool") return item.detail ?? item.command;
   if (item.kind === "edit") return item.spec.file;
@@ -881,7 +968,9 @@ function ActivityGroup({
 }) {
   const { t } = useI18n();
   const live = liveItems(items);
-  const [open, setOpen] = useState(true);
+  // Folded by default — even mid-turn: the header only carries the live
+  // counts, and unfolding reveals every step, running or finished.
+  const [open, setOpen] = useState(false);
 
   const seconds = items.reduce(
     (total, item) => total + (item.kind === "reasoning" ? item.seconds : 0),
@@ -934,26 +1023,23 @@ function ActivityGroup({
     <div className="activity-group">
       <button
         type="button"
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => setOpen(!open)}
         aria-expanded={open}
         title={open ? t("activity.hide") : t("activity.show")}
         className="flex w-full items-center gap-1.5 rounded px-1 py-1 text-start transition-colors hover:bg-muted/30"
       >
-        <StepIcon state={activityState(items)} />
-        <span
-          className={cn(
-            "shrink-0 text-[calc(11px*var(--font-scale))]",
-            live ? "font-medium text-foreground/85" : "text-muted-foreground/80",
-          )}
-        >
-          {live
-            ? t("activity.running")
-            : summary || (seconds > 0 ? t("activity.thinking", { s: seconds }) : t("activity.title"))}
+        <span className="shrink-0 text-[calc(12px*var(--font-scale))] font-semibold text-foreground">
+          {summary ||
+            (live
+              ? t("activity.running")
+              : seconds > 0
+                ? t("activity.thinking", { s: seconds })
+                : t("activity.title"))}
         </span>
         {detail ? (
           <span
             dir="ltr"
-            className="min-w-0 truncate font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground/60"
+            className="min-w-0 truncate font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground"
           >
             {detail}
           </span>
@@ -977,14 +1063,26 @@ function ActivityGroup({
  * turn, so the user always sees which action is running and gets an unmistakable
  * pulsing cue even while a long tool call streams no output.
  */
+/** Live turn clock: `12s`, then `1:05`, then `12:40`. */
+function formatElapsed(totalSeconds: number): string {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return minutes > 0
+    ? `${minutes}:${String(seconds).padStart(2, "0")}`
+    : `${seconds}s`;
+}
+
 function WorkingRow({
   label,
   detail,
   status,
+  elapsed,
 }: {
   label: string;
   detail?: string;
   status?: string | null;
+  /** Seconds since the turn started, while busy. */
+  elapsed?: number | null;
 }) {
   return (
     <div
@@ -1012,6 +1110,14 @@ function WorkingRow({
           className="min-w-0 truncate font-medium text-amber-700 dark:text-amber-400"
         >
           {status}
+        </span>
+      ) : null}
+      {elapsed !== null && elapsed !== undefined ? (
+        <span
+          dir="ltr"
+          className="shrink-0 font-mono text-[calc(10px*var(--font-scale))] tabular-nums text-muted-foreground"
+        >
+          {formatElapsed(elapsed)}
         </span>
       ) : null}
     </div>
@@ -1104,6 +1210,9 @@ type MessageListProps = {
   onSuggestion: (key: TKey) => void;
   /** Re-runs a turn; the button sits under each finished reply. */
   onRegenerate?: (prompt: string) => void;
+  /** Resumable retry for the latest failed turn; shown inside its error
+      event in the transcript, not above the composer. */
+  onRetry?: () => void;
 };
 
 type TurnPart =
@@ -1123,7 +1232,8 @@ type TurnRow = {
 type RenderRow =
   | { type: "user"; message: Extract<ChatMessage, { kind: "user" }> }
   | TurnRow
-  | { type: "message"; message: ChatMessage };
+  | { type: "message"; message: ChatMessage }
+  | { type: "date"; id: string; at: number };
 
 function samePart(a: TurnPart, b: TurnPart): boolean {
   if (a.type !== b.type) return false;
@@ -1157,6 +1267,7 @@ export function MessageList({
   imageProgress = null,
   onSuggestion,
   onRegenerate,
+  onRetry,
 }: MessageListProps) {
   const { t } = useI18n();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -1171,6 +1282,16 @@ export function MessageList({
    * reply finished.
    */
   const stickRef = useRef(true);
+  /** True when the reader has scrolled away from the live tail. */
+  const [awayFromBottom, setAwayFromBottom] = useState(false);
+  /**
+   * DOM window for very long transcripts: only the newest rows mount by
+   * default (older ones load via the "show earlier" button), so a restored
+   * marathon session does not lay out thousands of turns up front.
+   */
+  const [rowLimit, setRowLimit] = useState(150);
+  const turnStartRef = useRef<number | null>(null);
+  const [elapsedSec, setElapsedSec] = useState<number | null>(null);
   const rowCache = useRef(new Map<string, TurnRow>());
 
   const registerRef = useCallback(
@@ -1187,21 +1308,41 @@ export function MessageList({
     const onScroll = () => {
       const gap = node.scrollHeight - node.scrollTop - node.clientHeight;
       stickRef.current = gap < 80;
+      setAwayFromBottom(gap > 160);
     };
     node.addEventListener("scroll", onScroll, { passive: true });
     return () => node.removeEventListener("scroll", onScroll);
   }, []);
 
+  // Live turn clock for the working row; ticks only while a turn runs.
+  useEffect(() => {
+    if (!busy) {
+      turnStartRef.current = null;
+      setElapsedSec(null);
+      return;
+    }
+    if (turnStartRef.current === null) turnStartRef.current = Date.now();
+    const update = () => {
+      if (turnStartRef.current !== null) {
+        setElapsedSec(
+          Math.max(0, Math.floor((Date.now() - turnStartRef.current) / 1000)),
+        );
+      }
+    };
+    update();
+    const id = window.setInterval(update, 500);
+    return () => window.clearInterval(id);
+  }, [busy]);
+
   /**
-   * One row per runtime turn. Everything the agent did for that turn lives in
-   * `parts`, so the header (name and time) appears once instead of once
-   * per text block. Contiguous steps share one activity group; a runtime turn
-   * change always closes the current group.
+   * One row per user prompt: everything after a user message belongs to
+   * that prompt's turn until the next user message. Inside the turn, each
+   * burst of steps between the agent's narrative texts forms its own
+   * folded group (a phase of the task) with its own counts.
    */
   const rows = useMemo(() => {
     const out: RenderRow[] = [];
     let turn: TurnRow | null = null;
-    let currentTurn: number | undefined;
     let bucket: ActivityItem[] = [];
     let prompt = "";
 
@@ -1221,6 +1362,9 @@ export function MessageList({
     const flushActivity = () => {
       if (bucket.length === 0) return;
       const row = turn ?? startTurn(bucket[0]);
+      // One group per work phase: a burst of steps ends where the agent's
+      // next narrative text begins ("now I'll do X"), and the following
+      // burst is its own folded group with its own counts.
       row.parts.push({
         type: "activity",
         id: `activity-${bucket[0].id}`,
@@ -1229,25 +1373,29 @@ export function MessageList({
       bucket = [];
     };
 
-    const turnChanged = (message: ChatMessage) =>
-      turn !== null &&
-      currentTurn !== undefined &&
-      message.turn !== undefined &&
-      message.turn !== currentTurn;
+    let lastDay: string | null = null;
+    const dayOf = (at: number) => {
+      const date = new Date(at);
+      return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+    };
 
     for (const message of messages) {
+      if (message.at) {
+        const day = dayOf(message.at);
+        if (day !== lastDay) {
+          flushActivity();
+          turn = null;
+          out.push({ type: "date", id: `date-${day}`, at: message.at });
+          lastDay = day;
+        }
+      }
       if (
         message.kind === "reasoning" ||
         message.kind === "tool" ||
         message.kind === "edit"
       ) {
-        if (turnChanged(message)) {
-          flushActivity();
-          turn = null;
-        }
         if (!turn) {
           turn = startTurn(message);
-          currentTurn = message.turn;
         }
         bucket.push(message);
         continue;
@@ -1255,13 +1403,8 @@ export function MessageList({
 
       if (message.kind === "assistant") {
         if (!message.text?.trim()) continue;
-        if (turnChanged(message)) {
-          flushActivity();
-          turn = null;
-        }
         if (!turn) {
           turn = startTurn(message);
-          currentTurn = message.turn;
         }
         flushActivity();
         turn.parts.push({ type: "text", message });
@@ -1278,7 +1421,6 @@ export function MessageList({
         }
         flushActivity();
         turn = null;
-        currentTurn = undefined;
         prompt = message.text ?? (message.textKey ? t(message.textKey) : "");
         out.push({ type: "user", message });
         continue;
@@ -1321,6 +1463,10 @@ export function MessageList({
     return stable;
   }, [messages, t]);
 
+  const visibleRows =
+    rowLimit >= rows.length ? rows : rows.slice(rows.length - rowLimit);
+  const hiddenRowCount = rows.length - visibleRows.length;
+
   /** The step the runtime is on right now, for the live status line. */
   const live = useMemo(() => {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -1336,6 +1482,15 @@ export function MessageList({
     }
     return null;
   }, [messages]);
+
+  /** Only the most recent failure carries the retry action. */
+  let lastErrorId: string | null = null;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].kind === "error") {
+      lastErrorId = messages[index].id;
+      break;
+    }
+  }
 
   let workingLabel = t("chat.working");
   let workingDetail: string | undefined;
@@ -1372,9 +1527,20 @@ export function MessageList({
     // A new user prompt always brings the view back; streamed tokens do not
     // steal the position while the user reads above.
     const last = messages[messages.length - 1];
-    if (last?.kind === "user") stickRef.current = true;
-    if (!stickRef.current) return;
+    if (last?.kind === "user") {
+      stickRef.current = true;
+      setAwayFromBottom(false);
+    }
+    if (!stickRef.current) {
+      // Content grew while the reader is away (streaming, restored history,
+      // window expansion): the jump-to-latest button must reflect the gap
+      // now, not only after the next scroll event.
+      const gap = node.scrollHeight - node.scrollTop - node.clientHeight;
+      setAwayFromBottom(gap > 160);
+      return;
+    }
     node.scrollTop = node.scrollHeight;
+    setAwayFromBottom(false);
   }, [messages]);
 
   useEffect(() => {
@@ -1399,6 +1565,19 @@ export function MessageList({
 
   useEffect(() => {
     if (!activeId) return;
+    if (!messageRefs.current.has(activeId)) {
+      // The match sits outside the mounted window: mount everything, then
+      // scroll once the rows exist.
+      setRowLimit(Number.POSITIVE_INFINITY);
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          messageRefs.current
+            .get(activeId)
+            ?.scrollIntoView({ block: "center", behavior: "smooth" });
+        }),
+      );
+      return;
+    }
     messageRefs.current
       .get(activeId)
       ?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -1412,13 +1591,35 @@ export function MessageList({
     });
   };
 
+  const jumpToLatest = useCallback(() => {
+    const node = scrollRef.current;
+    if (!node) return;
+    stickRef.current = true;
+    setAwayFromBottom(false);
+    node.scrollTo({ top: node.scrollHeight, behavior: "smooth" });
+  }, []);
+
+  /** Prepends the next older window of rows, keeping the scroll position. */
+  const showEarlier = useCallback(() => {
+    const node = scrollRef.current;
+    const previousHeight = node?.scrollHeight ?? 0;
+    stickRef.current = false;
+    setRowLimit((current) => current + 150);
+    if (!node) return;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        node.scrollTop += node.scrollHeight - previousHeight;
+      }),
+    );
+  }, []);
+
   return (
-    <div
-      ref={scrollRef}
-      className="scroll-fade relative min-h-0 flex-1 overflow-y-auto"
-    >
-      <div className="chat-grid pointer-events-none absolute inset-0" />
-      <div className="relative mx-auto w-full max-w-[880px] px-4 py-5 sm:px-6">
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={scrollRef}
+        className="scroll-fade relative min-h-0 flex-1 overflow-y-auto"
+      >
+        <div className="relative mx-auto w-full max-w-[768px] px-4 pb-10 pt-5 sm:px-6">
         {searchOpen ? (
           <div className="mb-4 flex items-center gap-1.5 rounded-md border border-border bg-card/70 px-2 py-1">
             <MagnifyingGlass className="size-3 shrink-0 text-muted-foreground" />
@@ -1506,7 +1707,20 @@ export function MessageList({
           </div>
         ) : (
           <div className="space-y-4 pb-2">
-            {rows.map((row) => {
+            {hiddenRowCount > 0 ? (
+              <button
+                type="button"
+                onClick={showEarlier}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border px-2 py-2 text-[calc(11px*var(--font-scale))] font-medium text-muted-foreground transition-colors hover:border-ring/50 hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <ArrowUp weight="bold" className="size-3" />
+                {t("chat.showEarlier", { count: hiddenRowCount })}
+              </button>
+            ) : null}
+            {visibleRows.map((row) => {
+              if (row.type === "date") {
+                return <DateSeparator key={row.id} at={row.at} />;
+              }
               if (row.type === "turn") {
                 return (
                   <TurnBlock
@@ -1516,6 +1730,8 @@ export function MessageList({
                     modelLabel={modelLabel}
                     registerRef={registerRef}
                     onRegenerate={onRegenerate}
+                    onRetry={onRetry}
+                    retryErrorId={lastErrorId}
                   />
                 );
               }
@@ -1525,7 +1741,10 @@ export function MessageList({
                 row.type === "user" ? (
                   <UserMessage message={row.message} />
                 ) : message.kind === "error" ? (
-                  <ErrorBlock message={message} />
+                  <ErrorBlock
+                    message={message}
+                    onRetry={message.id === lastErrorId ? onRetry : undefined}
+                  />
                 ) : message.kind === "notice" ? (
                   <NoticeLine message={message} />
                 ) : null;
@@ -1551,6 +1770,7 @@ export function MessageList({
                 label={workingLabel}
                 detail={workingDetail}
                 status={status}
+                elapsed={elapsedSec}
               />
             ) : null}
 
@@ -1559,7 +1779,21 @@ export function MessageList({
             ) : null}
           </div>
         )}
+        </div>
       </div>
+
+      {awayFromBottom ? (
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+          <button
+            type="button"
+            onClick={jumpToLatest}
+            className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-[calc(11px*var(--font-scale))] font-medium text-foreground shadow-md transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <ArrowDown weight="bold" className="size-3" />
+            {t("chat.jumpToLatest")}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1571,47 +1805,53 @@ function UserMessage({
 }) {
   const { t } = useI18n();
   return (
-    <div className="animate-rise group">
-      <div className="mb-1.5 flex items-center gap-1.5 font-mono text-[calc(10px*var(--font-scale))] text-muted-foreground">
-        <span className="font-semibold uppercase tracking-wider text-foreground/80">
-          {t("chat.you")}
-        </span>
-        <span className="text-border">·</span>
-        <span>{message.time}</span>
-        {message.queued ? (
-          <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1 py-px text-[calc(8.5px*var(--font-scale))] text-amber-700 dark:text-amber-400">
-            {t("agent.queued")}
-          </span>
-        ) : null}
-        <span className="ms-auto" />
+    <div className="animate-rise group flex w-full">
+      {/* Physical right in both directions: own bubbles sit at the right
+          edge (in RTL `ms-auto` would push to the far left instead). */}
+      <div className="relative ml-auto w-fit max-w-[85%] rounded-xl bg-muted/55 px-3.5 py-2.5 ring-1 ring-inset ring-border/40">
+      <span className="absolute end-2 top-2">
         <CopyMessageButton
           text={message.text ?? (message.textKey ? t(message.textKey) : "")}
         />
-      </div>
-      <div className="border-s-2 border-foreground/25 ps-3">
-        {message.attachments && message.attachments.length > 0 ? (
-          <div className="mb-1.5 flex flex-wrap gap-1">
-            {message.attachments.map((file) => (
-              <span
-                key={`${file.name}-${file.mime}`}
-                className="max-w-[220px] truncate rounded border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground"
-                dir="ltr"
-                title={file.name}
-              >
-                {file.name}
-              </span>
-            ))}
+      </span>
+      {message.queued ? (
+        <div className="mb-1.5">
+          <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1 py-px font-mono text-[calc(9.5px*var(--font-scale))] text-amber-700 dark:text-amber-400">
+            {t("agent.queued")}
+          </span>
+        </div>
+      ) : null}
+      {message.attachments && message.attachments.length > 0 ? (
+          <div className="mb-1.5 flex flex-wrap gap-1.5">
+            {message.attachments.map((file) =>
+              file.data && file.mime.startsWith("image/") ? (
+                <img
+                  key={`${file.name}-${file.mime}`}
+                  src={`data:${file.mime};base64,${file.data}`}
+                  alt={file.name}
+                  title={file.name}
+                  loading="lazy"
+                  className="max-h-28 w-auto max-w-[180px] rounded-md border border-border object-cover"
+                />
+              ) : (
+                <span
+                  key={`${file.name}-${file.mime}`}
+                  className="max-w-[220px] truncate rounded border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground"
+                  dir="ltr"
+                  title={file.name}
+                >
+                  {file.name}
+                </span>
+              ),
+            )}
           </div>
         ) : null}
-        <p
-          dir="auto"
-          className="whitespace-pre-line break-words text-[calc(13.5px*var(--font-scale))] leading-7 text-foreground"
-        >
-          <span className="me-2 font-mono text-[calc(11px*var(--font-scale))] text-muted-foreground/80">
-            ❯
-          </span>
-          {message.text ?? (message.textKey ? t(message.textKey) : "")}
-        </p>
+      <p
+        dir="auto"
+        className="whitespace-pre-line break-words text-[calc(13.5px*var(--font-scale))] leading-7 text-foreground"
+      >
+        {message.text ?? (message.textKey ? t(message.textKey) : "")}
+      </p>
       </div>
     </div>
   );
@@ -1623,12 +1863,17 @@ function TurnBlockInner({
   modelLabel,
   registerRef,
   onRegenerate,
+  onRetry,
+  retryErrorId,
 }: {
   row: TurnRow;
   agentLabel: string;
   modelLabel?: string;
   registerRef: (id: string, node: HTMLDivElement | null) => void;
   onRegenerate?: (prompt: string) => void;
+  /** Resumable retry, shown only on the latest error event. */
+  onRetry?: () => void;
+  retryErrorId?: string | null;
 }) {
   const { t } = useI18n();
   const textParts = row.parts.filter(
@@ -1657,7 +1902,15 @@ function TurnBlockInner({
             return <NoticeLine key={part.message.id} message={part.message} />;
           }
           if (part.type === "error") {
-            return <ErrorBlock key={part.message.id} message={part.message} />;
+            return (
+              <ErrorBlock
+                key={part.message.id}
+                message={part.message}
+                onRetry={
+                  part.message.id === retryErrorId ? onRetry : undefined
+                }
+              />
+            );
           }
           const text =
             part.message.text ??

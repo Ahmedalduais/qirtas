@@ -32,10 +32,10 @@ export function PanelCard({
       className={cn(
         "relative overflow-hidden",
         inline
-          ? "rounded-lg bg-background/40 ring-1 ring-inset ring-border/45"
+          ? "rounded-lg bg-background/40 ring-1 ring-inset ring-border/40"
           : accent
-            ? "rounded-xl bg-card shadow-[0_1px_2px_rgba(0,0,0,0.04),0_14px_32px_-24px_rgba(0,0,0,0.55)] ring-1 ring-inset ring-border/75 backdrop-blur-xl dark:shadow-[0_1px_2px_rgba(0,0,0,0.4),0_20px_44px_-26px_rgba(0,0,0,0.8)] dark:ring-white/[0.07]"
-            : "rounded-xl bg-card/40 ring-1 ring-inset ring-border/40 dark:bg-card/35 dark:ring-white/[0.04]",
+            ? "rounded-xl bg-card shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_20px_-14px_rgba(0,0,0,0.4)] ring-1 ring-inset ring-border/60 backdrop-blur-xl dark:shadow-[0_1px_2px_rgba(0,0,0,0.35),0_10px_24px_-16px_rgba(0,0,0,0.65)] dark:ring-white/[0.06]"
+            : "rounded-xl bg-card/40 ring-1 ring-inset ring-border/35 dark:bg-card/35 dark:ring-white/[0.04]",
         animate && "animate-dock",
         className,
       )}
@@ -75,7 +75,7 @@ export function PanelIcon({
   return (
     <span
       className={cn(
-        "grid size-6.5 shrink-0 place-items-center rounded-[7px]",
+        "grid size-6 shrink-0 place-items-center rounded-md",
         ICON_TONE[tone],
         className,
       )}
@@ -95,7 +95,7 @@ export function PanelMeta({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center font-mono text-[calc(9px*var(--font-scale))] tabular-nums text-muted-foreground/55",
+        "inline-flex shrink-0 items-center font-mono text-[calc(9.5px*var(--font-scale))] tabular-nums text-muted-foreground",
         className,
       )}
     >
@@ -131,7 +131,7 @@ export function PanelHeader({
   const content = (
     <>
       {icon ? <PanelIcon tone={tone}>{icon}</PanelIcon> : null}
-      <span className="min-w-0 truncate font-heading text-[calc(12.5px*var(--font-scale))] font-semibold text-foreground">
+      <span className="min-w-0 truncate font-heading text-[calc(12px*var(--font-scale))] font-semibold leading-4 text-foreground">
         {title}
       </span>
       {meta ? <PanelMeta>{meta}</PanelMeta> : null}
@@ -141,7 +141,7 @@ export function PanelHeader({
   return (
     <div
       className={cn(
-        "group/header flex items-center gap-2 px-3 py-2",
+        "group/header flex items-center gap-2 px-2.5 py-1.5",
         onToggle && "transition-colors hover:bg-foreground/[0.02]",
         className,
       )}

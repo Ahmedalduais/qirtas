@@ -74,9 +74,28 @@ const TRIMMED_MESSAGES = 300;
 const TRIMMED_OUTPUT = 8_000;
 
 function writeAll(entries: [string, ChatSnapshot][]) {
+  // Attachment bytes stay in-memory for thumbnails; only names are persisted,
+  // so a few large images cannot blow the localStorage quota.
+  const persistable: [string, ChatSnapshot][] = entries.map(([key, snapshot]) => [
+    key,
+    {
+      ...snapshot,
+      messages: snapshot.messages.map((message) =>
+        message.kind === "user" && message.attachments
+          ? {
+              ...message,
+              attachments: message.attachments.map(({ name, mime }) => ({
+                name,
+                mime,
+              })),
+            }
+          : message,
+      ),
+    },
+  ]);
   window.localStorage.setItem(
     STORAGE_KEY,
-    JSON.stringify(Object.fromEntries(entries)),
+    JSON.stringify(Object.fromEntries(persistable)),
   );
 }
 

@@ -12,6 +12,7 @@ import type { Tab } from "@/lib/tabs";
 import { useI18n } from "@/lib/i18n";
 import { startWindowDrag } from "@/lib/window";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/context-menu";
+import { firstChatPaneId, useChatStatus } from "@/lib/chat-status";
 import { cn } from "@/lib/utils";
 
 type TabBarProps = {
@@ -40,6 +41,53 @@ function TabIcon({ kind }: { kind: Tab["kind"] }) {
     return <GearSix weight="regular" className="size-3.5 shrink-0" />;
   }
   return <ChatCircleDots weight="regular" className="size-3.5 shrink-0" />;
+}
+
+/**
+ * Per-tab activity dot: amber pulse while the chat pane works, emerald once
+ * it finishes in the background (until the tab is seen again).
+ */
+function TabStatusDot({ tab, active }: { tab: Tab; active: boolean }) {
+  const { t } = useI18n();
+  const status = useChatStatus(firstChatPaneId(tab.layout));
+  const busy = status?.busy ?? false;
+  const wasBusyRef = useRef(false);
+  const [unseenDone, setUnseenDone] = useState(false);
+
+  useEffect(() => {
+    if (busy) {
+      wasBusyRef.current = true;
+      setUnseenDone(false);
+    } else if (wasBusyRef.current) {
+      wasBusyRef.current = false;
+      if (!active) setUnseenDone(true);
+    }
+  }, [busy, active]);
+
+  useEffect(() => {
+    if (active) setUnseenDone(false);
+  }, [active]);
+
+  if (tab.kind !== "chat") return null;
+  if (busy) {
+    return (
+      <span
+        role="img"
+        aria-label={t("chat.working")}
+        className="ms-auto size-1.5 shrink-0 animate-pulse rounded-full bg-amber-500"
+      />
+    );
+  }
+  if (unseenDone) {
+    return (
+      <span
+        role="img"
+        aria-label={t("chat.done")}
+        className="ms-auto size-1.5 shrink-0 rounded-full bg-emerald-500"
+      />
+    );
+  }
+  return null;
 }
 
 export function TabBar({
@@ -218,6 +266,7 @@ export function TabBar({
                 >
                   {label}
                 </span>
+                <TabStatusDot tab={tab} active={active} />
               </button>
 
               <button

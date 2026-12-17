@@ -234,7 +234,7 @@ pub fn build(ctx: &PromptContext<'_>) -> String {
              it to confirm a plan you can verify yourself. Group related questions \
              into one call with `questions` instead of asking them one turn at a \
              time. When you need an answer, call `AskUserQuestion`; never end the \
-             turn with a question in plain prose.\n",
+             turn with a question in plain prose. Always include 2-4 short options whenever plausible answers exist.\n",
             );
         }
         if has("toolSearch") {

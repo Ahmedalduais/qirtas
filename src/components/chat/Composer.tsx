@@ -1,8 +1,11 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type ClipboardEvent as ReactClipboardEvent,
+  type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import {
@@ -363,6 +366,67 @@ export function Composer({
     setFiles((current) => current.filter((file) => file.id !== id));
   };
 
+  /** Shared intake for the picker, drag-and-drop and clipboard paste. */
+  const acceptFiles = useCallback(
+    async (picked: File[]) => {
+      const next: Attachment[] = [];
+      let skipped = 0;
+      for (const file of picked) {
+        if (file.size > MAX_ATTACHMENT_BYTES) {
+          skipped += 1;
+          continue;
+        }
+        try {
+          const data = toBase64(await file.arrayBuffer());
+          next.push({
+            id: `${file.name}-${file.size}-${next.length}-${Date.now()}`,
+            name: file.name,
+            mime: fileMime(file),
+            size: file.size,
+            data,
+          });
+        } catch {
+          skipped += 1;
+        }
+      }
+      if (next.length > 0) {
+        setFiles((current) => [...current, ...next]);
+      }
+      setAttachError(
+        skipped > 0 ? t("composer.attachSkipped", { count: skipped }) : null,
+      );
+    },
+    [t],
+  );
+
+  const [dragActive, setDragActive] = useState(false);
+
+  const onComposerDragOver = (event: ReactDragEvent) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    setDragActive(true);
+  };
+
+  const onComposerDragLeave = (event: ReactDragEvent) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+      setDragActive(false);
+    }
+  };
+
+  const onComposerDrop = (event: ReactDragEvent) => {
+    event.preventDefault();
+    setDragActive(false);
+    const picked = [...event.dataTransfer.files];
+    if (picked.length > 0) void acceptFiles(picked);
+  };
+
+  const onComposerPaste = (event: ReactClipboardEvent) => {
+    const picked = [...(event.clipboardData?.files ?? [])];
+    if (picked.length === 0) return;
+    event.preventDefault();
+    void acceptFiles(picked);
+  };
+
   const pickQuick = (row: QuickRow) => {
     if (row.kind === "folder") {
       setQuickFolder(row.group);
@@ -483,6 +547,7 @@ export function Composer({
             dir="auto"
             onChange={(event) => setValue(event.target.value)}
             onKeyDown={onKeyDown}
+            onPaste={onComposerPaste}
             placeholder={t("composer.placeholder")}
             aria-label={t("composer.placeholder")}
             className="block max-h-40 min-h-[30px] w-full resize-none bg-transparent py-1 text-[calc(13.5px*var(--font-scale))] leading-6 text-foreground outline-none placeholder:text-muted-foreground/60"
@@ -493,7 +558,15 @@ export function Composer({
   }
 
   return (
-    <div className="relative rounded-b-xl">
+    <div
+      onDragOver={onComposerDragOver}
+      onDragLeave={onComposerDragLeave}
+      onDrop={onComposerDrop}
+      className={cn(
+        "relative rounded-b-xl",
+        dragActive && "rounded-xl ring-2 ring-inset ring-ring/70",
+      )}
+    >
       {quickMenu}
 
       {files.length > 0 && (
@@ -501,9 +574,17 @@ export function Composer({
           {files.map((file) => (
             <span
               key={file.id}
-              className="flex max-w-[200px] items-center gap-1 rounded border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground"
+              className="flex max-w-[220px] items-center gap-1.5 rounded border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground"
             >
-              <FileCode className="size-2.5 shrink-0" />
+              {file.mime.startsWith("image/") ? (
+                <img
+                  src={`data:${file.mime};base64,${file.data}`}
+                  alt=""
+                  className="size-8 shrink-0 rounded object-cover"
+                />
+              ) : (
+                <FileCode className="size-2.5 shrink-0" />
+              )}
               <span className="truncate" dir="ltr">
                 {file.name}
               </span>
@@ -534,6 +615,7 @@ export function Composer({
         dir="auto"
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={onKeyDown}
+        onPaste={onComposerPaste}
         placeholder={t("composer.placeholder")}
         aria-label={t("composer.placeholder")}
         className="block max-h-40 min-h-[46px] w-full resize-none bg-transparent px-3.5 pt-2.5 pb-1.5 text-[calc(13.5px*var(--font-scale))] leading-6 text-foreground outline-none placeholder:text-muted-foreground"
@@ -548,36 +630,7 @@ export function Composer({
           onChange={(event) => {
             const picked = Array.from(event.target.files ?? []);
             event.target.value = "";
-            void (async () => {
-              const next: Attachment[] = [];
-              let skipped = 0;
-              for (const file of picked) {
-                if (file.size > MAX_ATTACHMENT_BYTES) {
-                  skipped += 1;
-                  continue;
-                }
-                try {
-                  const data = toBase64(await file.arrayBuffer());
-                  next.push({
-                    id: `${file.name}-${file.size}-${next.length}-${Date.now()}`,
-                    name: file.name,
-                    mime: fileMime(file),
-                    size: file.size,
-                    data,
-                  });
-                } catch {
-                  skipped += 1;
-                }
-              }
-              if (next.length > 0) {
-                setFiles((current) => [...current, ...next]);
-              }
-              setAttachError(
-                skipped > 0
-                  ? t("composer.attachSkipped", { count: skipped })
-                  : null,
-              );
-            })();
+            void acceptFiles(picked);
           }}
         />
 

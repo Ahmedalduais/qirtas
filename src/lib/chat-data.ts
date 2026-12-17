@@ -114,8 +114,11 @@ export type ChatMessage = (
       kind: "user";
       text?: string;
       textKey?: TKey;
-      /** Names of files sent with the message (bytes live only in the request). */
-      attachments?: { name: string; mime: string }[];
+      /**
+       * Files sent with the message. Image bytes are kept in-memory for the
+       * thumbnail preview and stripped before persistence (see chat-cache).
+       */
+      attachments?: { name: string; mime: string; data?: string }[];
       /** True while the message waits for the current turn to finish. */
       queued?: boolean;
       time: string;

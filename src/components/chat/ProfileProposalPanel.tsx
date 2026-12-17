@@ -54,12 +54,12 @@ export function ProfileProposalPanel({
 
   return (
     <PanelCard inline animate={false} accent className="mb-2">
-      <div className="flex items-start gap-2.5 px-3 py-2.5">
+      <div className="flex items-start gap-2 px-2.5 py-2">
         <PanelIcon className="mt-0.5">
           <Sparkle weight="fill" className="size-3.5" />
         </PanelIcon>
         <div className="min-w-0 flex-1">
-          <p className="font-heading text-[calc(12.5px*var(--font-scale))] font-semibold text-foreground">
+          <p className="font-heading text-[calc(12px*var(--font-scale))] font-semibold leading-4 text-foreground">
             {t("agent.proposal.title", { name: profile.name })}
           </p>
           <p className="mt-1 text-[calc(10.5px*var(--font-scale))] leading-4 text-muted-foreground/75">
@@ -151,12 +151,12 @@ export function ProfileProposalPanel({
         </div>
       </div>
 
-      <div className="flex items-center justify-end gap-1.5 border-t border-border/50 px-3 py-2">
+      <div className="flex items-center justify-end gap-1.5 border-t border-border/50 px-2.5 py-1.5">
         <button
           type="button"
           onClick={onReject}
           disabled={saving}
-          className="flex h-8 items-center gap-1 rounded-lg px-2.5 text-[calc(10.5px*var(--font-scale))] font-medium text-muted-foreground/80 transition-colors hover:bg-foreground/[0.05] hover:text-foreground disabled:opacity-50"
+          className="flex h-7 items-center gap-1 rounded-md px-2 text-[calc(10.5px*var(--font-scale))] font-medium text-muted-foreground/80 transition-colors hover:bg-foreground/[0.05] hover:text-foreground disabled:opacity-50"
         >
           <X weight="bold" className="size-3" />
           {t("agent.proposal.reject")}
@@ -165,7 +165,7 @@ export function ProfileProposalPanel({
           type="button"
           onClick={onApprove}
           disabled={saving}
-          className="flex h-8 items-center gap-1 rounded-lg bg-foreground px-3 text-[calc(10.5px*var(--font-scale))] font-semibold text-background transition-opacity hover:opacity-90 disabled:opacity-50"
+          className="flex h-7 items-center gap-1 rounded-md bg-foreground px-2.5 text-[calc(10.5px*var(--font-scale))] font-semibold text-background transition-opacity hover:opacity-90 disabled:opacity-50"
         >
           <Check weight="bold" className="size-3" />
           {saving ? t("agent.proposal.saving") : t("agent.proposal.approve")}

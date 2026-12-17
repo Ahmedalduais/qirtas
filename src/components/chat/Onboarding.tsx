@@ -9,6 +9,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { useProviders } from "@/lib/providers";
 import { useFocusTrap } from "@/lib/use-focus-trap";
+import { DialogShell } from "@/components/ui/dialog-shell";
 import { cn } from "@/lib/utils";
 
 type OnboardingWorkspace = {
@@ -66,14 +67,7 @@ export function Onboarding({
   );
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={t("onboarding.close")}
-        onClick={onClose}
-        className="absolute inset-0 cursor-default bg-background/75 backdrop-blur-[2px]"
-      />
+    <DialogShell open={open} onClose={onClose} closeLabel={t("onboarding.close")}>
 
       <div
         ref={panelRef}
@@ -212,6 +206,6 @@ export function Onboarding({
           </button>
         </div>
       </div>
-    </div>
+    </DialogShell>
   );
 }

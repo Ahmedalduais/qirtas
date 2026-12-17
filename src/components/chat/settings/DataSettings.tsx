@@ -138,7 +138,7 @@ export function DataSettings() {
     "flex h-8 items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/[0.07] px-2.5 text-[calc(10.5px*var(--font-scale))] font-medium text-rose-700 transition-colors hover:bg-rose-500/15 disabled:pointer-events-none disabled:opacity-50 dark:text-rose-300";
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-[880px] space-y-4">
       <SettingsHero
         icon={<Database weight="regular" className="size-5" />}
         title={t("settings.tab.data")}
@@ -154,7 +154,7 @@ export function DataSettings() {
 
       <div className="grid grid-cols-3 gap-2">
         <div className="rounded-xl border border-border/60 bg-card/25 px-3 py-2">
-          <p className="truncate text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
+          <p className="truncate text-[calc(10.5px*var(--font-scale))] text-muted-foreground">
             {t("data.stat.keys")}
           </p>
           <p className="mt-0.5 font-mono text-[calc(14px*var(--font-scale))] font-semibold leading-5 tabular-nums">
@@ -162,7 +162,7 @@ export function DataSettings() {
           </p>
         </div>
         <div className="rounded-xl border border-border/60 bg-card/25 px-3 py-2">
-          <p className="truncate text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
+          <p className="truncate text-[calc(10.5px*var(--font-scale))] text-muted-foreground">
             {t("data.stat.size")}
           </p>
           <p className="mt-0.5 font-mono text-[calc(14px*var(--font-scale))] font-semibold leading-5 tabular-nums">
@@ -170,7 +170,7 @@ export function DataSettings() {
           </p>
         </div>
         <div className="rounded-xl border border-border/60 bg-card/25 px-3 py-2">
-          <p className="truncate text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
+          <p className="truncate text-[calc(10.5px*var(--font-scale))] text-muted-foreground">
             {t("data.stat.entries")}
           </p>
           <p className="mt-0.5 font-mono text-[calc(14px*var(--font-scale))] font-semibold leading-5 tabular-nums">
@@ -202,7 +202,7 @@ export function DataSettings() {
                   >
                     {entry.key}
                   </span>
-                  <span className="shrink-0 font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
+                  <span className="shrink-0 font-mono text-[calc(10.5px*var(--font-scale))] text-muted-foreground">
                     {formatBytes(entry.bytes)}
                   </span>
                 </div>

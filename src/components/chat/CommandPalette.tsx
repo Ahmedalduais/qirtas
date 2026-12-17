@@ -69,7 +69,7 @@ export function CommandPalette({ open, actions, onClose }: CommandPaletteProps) 
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-start justify-center bg-black/30 px-3 pt-[12vh] backdrop-blur-[2px]"
+      className="fixed inset-0 z-[80] flex items-start justify-center bg-black/30 px-3 pt-[12vh] backdrop-blur-[2px]"
       role="presentation"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose();

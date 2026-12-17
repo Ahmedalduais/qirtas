@@ -3,9 +3,12 @@ import {
   ClockCounterClockwise,
   GearSix,
   GitBranch,
+  Moon,
   Scroll,
+  Sun,
 } from "@phosphor-icons/react";
 import { useI18n } from "@/lib/i18n";
+import { useTheme } from "@/lib/theme";
 import type { ChatStatus } from "@/lib/chat-status";
 import { cn } from "@/lib/utils";
 
@@ -59,6 +62,7 @@ export function AppFooter({
   onTogglePowerSaver,
 }: AppFooterProps) {
   const { t } = useI18n();
+  const { theme, toggleTheme } = useTheme();
 
   return (
     <footer className="flex h-7 shrink-0 select-none items-center gap-2 border-t border-border/70 bg-background px-2 text-[calc(10px*var(--font-scale))] text-muted-foreground">
@@ -144,6 +148,13 @@ export function AppFooter({
             aria-hidden="true"
           />
           <div className="flex shrink-0 items-center gap-0.5">
+            <FooterIcon label={t("theme.toggle")} onClick={toggleTheme}>
+              {theme === "dark" ? (
+                <Sun weight="regular" className="size-3.5" />
+              ) : (
+                <Moon weight="regular" className="size-3.5" />
+              )}
+            </FooterIcon>
             {onTogglePowerSaver ? (
               <FooterIcon label={t("power.enter")} onClick={onTogglePowerSaver}>
                 <BatteryCharging weight="regular" className="size-3.5" />

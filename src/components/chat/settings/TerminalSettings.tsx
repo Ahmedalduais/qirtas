@@ -64,7 +64,7 @@ export function TerminalSettings() {
   );
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-[880px] space-y-4">
       <SettingsHero
         icon={<TerminalWindow weight="regular" className="size-5" />}
         title={t("settings.tab.terminal")}
@@ -75,9 +75,9 @@ export function TerminalSettings() {
         </span>
       </SettingsHero>
 
-      <div className="columns-1 gap-3 xl:columns-2">
+      <div className="flex flex-col gap-3">
         <SettingsSection
-          className="mb-3 break-inside-avoid"
+         
           icon={<TerminalWindow className="size-4" />}
           title={t("terminalSettings.shell")}
           description={t("terminalSettings.shellDesc")}
@@ -103,7 +103,7 @@ export function TerminalSettings() {
       </SettingsSection>
 
       <SettingsSection
-        className="mb-3 break-inside-avoid"
+       
         icon={<TextAa className="size-4" />}
         title={t("terminalSettings.font")}
         description={t("terminalSettings.fontDesc")}
@@ -150,7 +150,7 @@ export function TerminalSettings() {
       </SettingsSection>
 
       <SettingsSection
-        className="mb-3 break-inside-avoid"
+       
         icon={<CopySimple className="size-4" />}
         title={t("terminalSettings.clipboard")}
         description={t("terminalSettings.clipboardDesc")}
@@ -182,7 +182,7 @@ export function TerminalSettings() {
       </SettingsSection>
 
       <SettingsSection
-        className="mb-3 break-inside-avoid"
+       
         icon={<CursorText className="size-4" />}
         title={t("terminalSettings.cursor")}
         description={t("terminalSettings.cursorDesc")}

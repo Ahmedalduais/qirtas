@@ -155,7 +155,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     document.documentElement.style.setProperty(
       "--font-scale",
-      String(fontScale),
+      // Fold the density preference in: compact (0.9) scales every
+      // calc(px * var(--font-scale)) text size, not just rem spacing.
+      `calc(${fontScale} * var(--density-scale, 1))`,
     );
     window.localStorage.setItem(SIZE_KEY, String(fontScale));
   }, [fontScale]);

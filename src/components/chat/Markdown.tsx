@@ -4,6 +4,7 @@ import { ArrowSquareOut, Check, Copy, DownloadSimple, X } from "@phosphor-icons/
 import { highlight } from "@/lib/highlight";
 import { parseBlocks, parseInline, type InlineNode } from "@/lib/markdown";
 import { useI18n } from "@/lib/i18n";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 function Inline({
@@ -119,7 +120,7 @@ async function imageBlob(src: string): Promise<Blob> {
 }
 
 /** Saves a chat image to disk (data URLs become a blob first). */
-async function saveChatImage(src: string, alt: string): Promise<void> {
+async function saveChatImage(src: string, alt: string): Promise<boolean> {
   try {
     const blob = await imageBlob(src);
     const url = URL.createObjectURL(blob);
@@ -128,8 +129,10 @@ async function saveChatImage(src: string, alt: string): Promise<void> {
     anchor.download = imageFileName(src, alt);
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return true;
   } catch {
     window.open(src, "_blank", "noopener");
+    return false;
   }
 }
 
@@ -177,7 +180,7 @@ function ImageViewer({
       role="dialog"
       aria-modal="true"
       aria-label={alt || undefined}
-      className="fixed inset-0 z-[200] flex flex-col bg-black/90 backdrop-blur-sm"
+      className="fixed inset-0 z-[85] flex flex-col bg-black/90 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
@@ -194,7 +197,9 @@ function ImageViewer({
         <button
           type="button"
           className={actionClass}
-          onClick={() => void saveChatImage(src, alt)}
+          onClick={async () => {
+            if (await saveChatImage(src, alt)) toast.success(t("toast.downloaded"));
+          }}
         >
           <DownloadSimple className="size-3.5" />
           {t("agent.imageDownload")}

@@ -22,6 +22,7 @@ import {
   agentToolLabelKey,
   THINKING_LEVEL_BUDGETS,
   thinkingBudgetForLevel,
+  workingToolIds,
   type AgentScope,
   type PermissionPolicy,
   type ThinkingLevel,
@@ -425,9 +426,19 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
     }
   };
 
+  // The managed general profile stores the "*" wildcard: it means every
+  // working tool (the runtime expands it), so count and checkboxes must
+  // reflect the expanded set, not the one literal entry.
+  const hasWildcardTools =
+    draft !== null && (draft.tools as string[]).includes("*");
   const toolCount = useMemo(
-    () => draft?.tools.length ?? 0,
-    [draft?.tools.length],
+    () =>
+      !draft
+        ? 0
+        : hasWildcardTools
+          ? workingToolIds().length
+          : draft.tools.length,
+    [draft, hasWildcardTools],
   );
 
   const providerLabel = draft
@@ -450,7 +461,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
         title={t("settings.tab.agents")}
         description={t("settings.agents.desc")}
       >
-        <span className="hidden rounded-full border border-border/60 bg-card/50 px-2.5 py-1 font-mono text-[calc(9.5px*var(--font-scale))] text-muted-foreground sm:inline">
+        <span className="hidden rounded-full border border-border/60 bg-card/50 px-2.5 py-1 font-mono text-[calc(10.5px*var(--font-scale))] text-muted-foreground sm:inline">
           {editable.length + (managed ? 1 : 0)}
         </span>
       </SettingsHero>
@@ -476,7 +487,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
           <div className="grid grid-cols-2 gap-1 xl:grid-cols-1">
         {managed ? (
           <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 p-2">
-            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-foreground/[0.08] font-mono text-[calc(9px*var(--font-scale))] font-semibold text-foreground/80">
+            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-foreground/[0.08] font-mono text-[calc(10px*var(--font-scale))] font-semibold text-foreground/80">
               {managed.short || "CG"}
             </span>
             <span className="flex min-w-0 flex-col leading-tight">
@@ -484,7 +495,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                 <span className="max-w-40 truncate">{managed.name}</span>
                 <LockSimple className="size-2.5 shrink-0 text-muted-foreground" />
               </span>
-              <span className="font-mono text-[calc(8.5px*var(--font-scale))] text-muted-foreground/80">
+              <span className="font-mono text-[calc(10px*var(--font-scale))] text-muted-foreground/80">
                 {t("agents.managed")}
               </span>
             </span>
@@ -521,7 +532,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
             >
               <span
                 className={cn(
-                  "grid size-7 shrink-0 place-items-center rounded-md font-mono text-[calc(9px*var(--font-scale))] font-semibold uppercase transition-colors",
+                  "grid size-7 shrink-0 place-items-center rounded-md font-mono text-[calc(10px*var(--font-scale))] font-semibold uppercase transition-colors",
                   active
                     ? "bg-foreground text-background"
                     : "bg-foreground/[0.06] text-foreground/70",
@@ -538,7 +549,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                     <LockSimple className="size-2.5 shrink-0 opacity-70" />
                   ) : null}
                 </span>
-                <span className="max-w-40 truncate font-mono text-[calc(8.5px*var(--font-scale))] text-muted-foreground/80">
+                <span className="max-w-40 truncate font-mono text-[calc(10px*var(--font-scale))] text-muted-foreground/80">
                   {profile.id}
                 </span>
               </span>
@@ -583,10 +594,10 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                       onChange={(event) => patch({ short: event.target.value })}
                       placeholder={t("agents.short")}
                       aria-label={t("agents.short")}
-                      className="h-6 w-12 rounded-md border border-border/60 bg-background text-center font-mono text-[calc(9.5px*var(--font-scale))] uppercase text-foreground outline-none focus:border-ring disabled:opacity-70"
+                      className="h-6 w-12 rounded-md border border-border/60 bg-background text-center font-mono text-[calc(10.5px*var(--font-scale))] uppercase text-foreground outline-none focus:border-ring disabled:opacity-70"
                     />
                     {draft.builtin ? (
-                      <span className="flex items-center gap-1 rounded-full border border-border/70 bg-muted/50 px-2 py-0.5 text-[calc(9px*var(--font-scale))] text-muted-foreground">
+                      <span className="flex items-center gap-1 rounded-full border border-border/70 bg-muted/50 px-2 py-0.5 text-[calc(10px*var(--font-scale))] text-muted-foreground">
                         <LockSimple className="size-2.5" />
                         {t("agents.builtin")}
                       </span>
@@ -628,7 +639,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                 </div>
               </div>
 
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-2.5 text-[calc(9.5px*var(--font-scale))] text-muted-foreground">
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-2.5 text-[calc(10.5px*var(--font-scale))] text-muted-foreground">
                 <span className="flex items-center gap-1 rounded-full border border-border/50 bg-background/60 px-2 py-0.5">
                   <Robot className="size-2.5" />
                   {providerLabel}
@@ -701,7 +712,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                     {entry.id === "tools" ? (
                       <span
                         className={cn(
-                          "rounded-md px-1 font-mono text-[calc(8.5px*var(--font-scale))] tabular-nums",
+                          "rounded-md px-1 font-mono text-[calc(10px*var(--font-scale))] tabular-nums",
                           active
                             ? "bg-foreground/10 text-foreground"
                             : "bg-foreground/[0.05] text-muted-foreground",
@@ -735,7 +746,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                       <span className="text-[calc(10px*var(--font-scale))] font-medium text-muted-foreground">
                         {t("agents.promptMode")}
                       </span>
-                      <span className="shrink-0 font-mono text-[calc(9px*var(--font-scale))] tabular-nums text-muted-foreground/70">
+                      <span className="shrink-0 font-mono text-[calc(10px*var(--font-scale))] tabular-nums text-muted-foreground/70">
                         {draft.systemPrompt.length.toLocaleString()}
                       </span>
                     </div>
@@ -784,7 +795,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                               <span className="block text-[calc(11px*var(--font-scale))] font-medium text-foreground">
                                 {t(mode.labelKey)}
                               </span>
-                              <span className="mt-0.5 block text-[calc(9.5px*var(--font-scale))] leading-4 text-muted-foreground">
+                              <span className="mt-0.5 block text-[calc(10.5px*var(--font-scale))] leading-4 text-muted-foreground">
                                 {t(mode.descKey)}
                               </span>
                             </span>
@@ -792,7 +803,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                         );
                       })}
                     </div>
-                    <p className="mt-1.5 text-[calc(9.5px*var(--font-scale))] leading-4 text-muted-foreground/80">
+                    <p className="mt-1.5 text-[calc(10.5px*var(--font-scale))] leading-4 text-muted-foreground/80">
                       {t("agents.promptModeHint")}
                     </p>
                   </div>
@@ -855,14 +866,16 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                         key={group.id}
                         className="rounded-lg border border-border/50 bg-background/50 p-2.5"
                       >
-                        <p className="mb-1 text-[calc(9.5px*var(--font-scale))] font-medium uppercase tracking-wide text-muted-foreground/70">
+                        <p className="mb-1 text-[calc(10.5px*var(--font-scale))] font-medium uppercase tracking-wide text-muted-foreground/70">
                           {t(`agent.toolGroup.${group.id}` as TKey)}
                         </p>
                         <div className="flex flex-wrap gap-1">
                           {group.tools.map((tool) => (
                             <CheckRow
                               key={tool}
-                              checked={draft.tools.includes(tool)}
+                              checked={
+                                hasWildcardTools || draft.tools.includes(tool)
+                              }
                               onChange={() => toggleTool(tool)}
                               label={t(agentToolLabelKey(tool))}
                             />
@@ -911,7 +924,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                             ))}
                         </div>
                         {draft.mcpServers.length === 0 ? (
-                          <p className="mt-1.5 text-[calc(9.5px*var(--font-scale))] text-muted-foreground/80">
+                          <p className="mt-1.5 text-[calc(10.5px*var(--font-scale))] text-muted-foreground/80">
                             {t("agents.noneMcp")}
                           </p>
                         ) : null}
@@ -949,7 +962,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                           ))}
                         </div>
                         {draft.skills.length === 0 ? (
-                          <p className="mt-1.5 text-[calc(9.5px*var(--font-scale))] text-muted-foreground/80">
+                          <p className="mt-1.5 text-[calc(10.5px*var(--font-scale))] text-muted-foreground/80">
                             {t("agents.noneSkills")}
                           </p>
                         ) : null}
@@ -1103,7 +1116,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                             <span className="block text-[calc(11px*var(--font-scale))] font-medium text-foreground">
                               {t(entry.label)}
                             </span>
-                            <span className="mt-0.5 block text-[calc(9.5px*var(--font-scale))] leading-3.5 text-muted-foreground/75">
+                            <span className="mt-0.5 block text-[calc(10.5px*var(--font-scale))] leading-3.5 text-muted-foreground/75">
                               {t(entry.hint)}
                             </span>
                           </button>
@@ -1116,7 +1129,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                         draft.thinkingLevel,
                         draft.maxTokens,
                       ) ? (
-                      <p className="font-mono text-[calc(9.5px*var(--font-scale))] leading-4 text-amber-600 dark:text-amber-400">
+                      <p className="font-mono text-[calc(10.5px*var(--font-scale))] leading-4 text-amber-600 dark:text-amber-400">
                         {t("agents.thinkingTooLarge")}
                       </p>
                     ) : null}
@@ -1146,7 +1159,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                         <span className="block text-[calc(11px*var(--font-scale))] font-medium text-foreground">
                           {t(entry.label)}
                         </span>
-                        <span className="mt-0.5 block text-[calc(9.5px*var(--font-scale))] leading-4 text-muted-foreground">
+                        <span className="mt-0.5 block text-[calc(10.5px*var(--font-scale))] leading-4 text-muted-foreground">
                           {t(entry.hint)}
                         </span>
                       </button>
@@ -1165,7 +1178,7 @@ export function AgentsSettings({ workspacePath }: { workspacePath: string }) {
                     onLayersChange={(memoryLayers) => patch({ memoryLayers })}
                     disabled={readOnly}
                   />
-                  <p className="mt-2 text-[calc(9px*var(--font-scale))] leading-4 text-muted-foreground/80">
+                  <p className="mt-2 text-[calc(10px*var(--font-scale))] leading-4 text-muted-foreground/80">
                     {t("agents.memorySession")}
                   </p>
                 </AgentPanel>

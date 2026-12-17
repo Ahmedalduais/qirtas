@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { WarningCircle, X } from "@phosphor-icons/react";
 import { useI18n } from "@/lib/i18n";
 import { useFocusTrap } from "@/lib/use-focus-trap";
+import { DialogShell } from "@/components/ui/dialog-shell";
 import { cn } from "@/lib/utils";
 
 type ConfirmDialogProps = {
@@ -54,14 +55,7 @@ export function ConfirmDialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={cancelLabel ?? t("common.cancel")}
-        onClick={onClose}
-        className="absolute inset-0 cursor-default bg-background/70 backdrop-blur-[2px]"
-      />
+    <DialogShell open={open} onClose={onClose} closeLabel={cancelLabel ?? t("common.cancel")}>
 
       <div
         ref={panelRef}
@@ -126,6 +120,6 @@ export function ConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </DialogShell>
   );
 }
