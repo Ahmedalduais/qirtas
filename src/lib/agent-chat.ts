@@ -35,6 +35,8 @@ import {
   toolTarget,
 } from "@/lib/tool-display";
 import { readChatSnapshot, writeChatSnapshot } from "@/lib/chat-cache";
+import { isNativeFs } from "@/lib/fs";
+import { loadResumeMessages, type SessionEntry } from "@/lib/sessions";
 import { logEvent } from "@/lib/app-log";
 import type { ApprovalRequest, ChatMessage, Task } from "@/lib/chat-data";
 
@@ -1276,6 +1278,40 @@ export function useAgentChat({
       unlisten?.();
     };
   }, [handleEvent, sessionId, setBusy]);
+
+  // Rehydrate from the on-disk JSONL transcript when this pane has no
+  // in-memory snapshot (app restart, restored tab, reopened session). The
+  // JSONL store is the source of truth on desktop, so an empty pane fetches
+  // its history here instead of painting a blank transcript.
+  useEffect(() => {
+    if (!isNativeFs) return;
+    if (readChatSnapshot(paneId)?.messages.length) return;
+    const entry: SessionEntry = {
+      id: sessionId,
+      source: "native",
+      title: "",
+      provider: "",
+      model: "",
+      updatedAt: 0,
+      messages: 0,
+      size: 0,
+      preview: "",
+    };
+    let cancelled = false;
+    void loadResumeMessages(entry)
+      .then((restored) => {
+        if (cancelled || restored.length === 0) return;
+        setMessages((current) =>
+          current.length === 0 ? restored : [...restored, ...current],
+        );
+      })
+      .catch(() => {
+        /* no stored transcript yet: a brand-new session stays empty */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [paneId, sessionId]);
 
   // Keep the pane snapshot warm so switching tabs keeps the transcript.
   useEffect(() => {

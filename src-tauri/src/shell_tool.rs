@@ -92,7 +92,7 @@ impl Tool for PowerShellTool {
             );
         }
 
-        let timeout_ms = input.timeout.unwrap_or(120_000).min(600_000);
+        let timeout_ms = input.timeout.unwrap_or(120_000).clamp(1_000, 600_000);
         let script = format!("{}\n{}", input.command, STATUS_PROBE);
 
         let mut command = tokio::process::Command::new(ps);
@@ -115,16 +115,44 @@ impl Tool for PowerShellTool {
         #[cfg(windows)]
         command.creation_flags(CREATE_NO_WINDOW);
 
-        let result = tokio::time::timeout(
-            std::time::Duration::from_millis(timeout_ms),
-            command.output(),
-        )
-        .await;
+        // On timeout the future is dropped; kill the child with it instead
+        // of leaving an orphan shell behind.
+        command.kill_on_drop(true);
+
+        let mut child = match command.spawn() {
+            Ok(child) => child,
+            Err(error) => return ToolResult::error(format!("Failed to execute: {error}")),
+        };
+        let stdout = child.stdout.take().map(read_capped);
+        let stderr = child.stderr.take().map(read_capped);
+
+        let result =
+            tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), async move {
+                let (out, err, status) = tokio::join!(
+                    async {
+                        match stdout {
+                            Some(future) => future.await,
+                            None => Vec::new(),
+                        }
+                    },
+                    async {
+                        match stderr {
+                            Some(future) => future.await,
+                            None => Vec::new(),
+                        }
+                    },
+                    child.wait(),
+                );
+                (out, err, status)
+            })
+            .await;
 
         match result {
-            Ok(Ok(output)) => {
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                let stderr = String::from_utf8_lossy(&output.stderr);
+            Ok((out_bytes, err_bytes, Ok(status))) => {
+                let output_stdout = String::from_utf8_lossy(&out_bytes);
+                let output_stderr = String::from_utf8_lossy(&err_bytes);
+                let stdout = output_stdout.as_ref() as &str;
+                let stderr = output_stderr.as_ref() as &str;
                 let mut content = String::new();
                 if !stdout.is_empty() {
                     content.push_str(stdout.trim_end_matches(['\r', '\n']));
@@ -136,7 +164,7 @@ impl Tool for PowerShellTool {
                     content.push_str(stderr.trim_end_matches(['\r', '\n']));
                 }
 
-                if output.status.success() {
+                if status.success() {
                     ToolResult::success(if content.is_empty() {
                         "(no output)".into()
                     } else {
@@ -145,13 +173,37 @@ impl Tool for PowerShellTool {
                 } else {
                     ToolResult::error(format!(
                         "Exit code {}\n{}",
-                        output.status.code().unwrap_or(-1),
+                        status.code().unwrap_or(-1),
                         content
                     ))
                 }
             }
-            Ok(Err(error)) => ToolResult::error(format!("Failed to execute: {error}")),
+            Ok((_, _, Err(error))) => ToolResult::error(format!("Failed to execute: {error}")),
             Err(_) => ToolResult::error(format!("Timed out after {timeout_ms}ms")),
         }
     }
+}
+
+/// Per-stream cap on buffered output. Reading past the cap keeps draining
+/// (and discarding) so the child never blocks on a full pipe, but memory
+/// stays bounded no matter how much the command prints.
+const MAX_OUTPUT_BYTES: usize = 256 * 1024;
+
+async fn read_capped<R: tokio::io::AsyncRead + Unpin>(mut reader: R) -> Vec<u8> {
+    use tokio::io::AsyncReadExt;
+
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        match reader.read(&mut chunk).await {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                if buf.len() < MAX_OUTPUT_BYTES {
+                    let take = (MAX_OUTPUT_BYTES - buf.len()).min(n);
+                    buf.extend_from_slice(&chunk[..take]);
+                }
+            }
+        }
+    }
+    buf
 }

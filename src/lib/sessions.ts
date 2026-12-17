@@ -5,6 +5,13 @@ import {
   readChatSnapshot,
 } from "@/lib/chat-cache";
 import type { ChatMessage } from "@/lib/chat-data";
+import { buildEditSpec } from "@/lib/agent-diff";
+import {
+  readLineRange,
+  toolAction,
+  toolResultMeta,
+  toolTarget,
+} from "@/lib/tool-display";
 import { isNativeFs } from "@/lib/fs";
 import type { TKey } from "@/lib/i18n";
 import { listPanes } from "@/lib/panes";
@@ -41,7 +48,14 @@ export type SessionEntry = SessionSummary & {
 
 export type SessionMessage = {
   role: "user" | "assistant";
+  /** Block kind from the JSONL store; absent on older transcripts (= text). */
+  kind?: "text" | "thinking" | "tool_use" | "tool_result" | "image" | "document";
   text: string;
+  toolUseId?: string;
+  toolName?: string;
+  input?: unknown;
+  isError?: boolean;
+  mediaType?: string;
 };
 
 export type SessionTranscript = {
@@ -151,6 +165,182 @@ function clock(seconds: number): string {
   });
 }
 
+const SILENT_TOOLS = new Set([
+  "todowrite",
+  "todo",
+  "enterplanmode",
+  "exitplanmode",
+]);
+
+function isSilentTool(name: string): boolean {
+  return SILENT_TOOLS.has(name.replace(/[^a-z]/gi, "").toLowerCase());
+}
+
+/**
+ * Rebuilds the rich transcript rows (text, reasoning, tool calls, edits)
+ * from the JSONL blocks, mirroring how live runtime events build them.
+ */
+function restoredMessages(
+  entryId: string,
+  time: string,
+  messages: SessionMessage[],
+): ChatMessage[] {
+  const rows: ChatMessage[] = [];
+  const rowByToolUseId = new Map<string, number>();
+  let mergeAssistant = false;
+  const nextId = () => `${entryId}-restored-${rows.length}`;
+
+  for (const message of messages) {
+    const kind = message.kind ?? "text";
+
+    if (kind === "thinking") {
+      rows.push({
+        id: nextId(),
+        kind: "reasoning",
+        seconds: 0,
+        running: false,
+        text: message.text,
+        time,
+      });
+      mergeAssistant = false;
+      continue;
+    }
+
+    if (kind === "tool_use") {
+      const name = message.toolName ?? "other";
+      const input = message.input ?? null;
+      const spec = buildEditSpec(name, input);
+      if (message.toolUseId) {
+        rowByToolUseId.set(message.toolUseId, rows.length);
+      }
+      if (spec) {
+        rows.push({
+          id: nextId(),
+          kind: "edit",
+          spec,
+          applying: false,
+          toolName: name,
+          time,
+        });
+      } else if (isSilentTool(name)) {
+        if (message.toolUseId) rowByToolUseId.set(message.toolUseId, -1);
+      } else {
+        const detail = toolTarget(name, input) || name;
+        rows.push({
+          id: nextId(),
+          kind: "tool",
+          command: detail,
+          detail,
+          range:
+            toolAction(name).kind === "read"
+              ? readLineRange(input)
+              : undefined,
+          toolName: name,
+          status: "running",
+          time,
+        });
+      }
+      mergeAssistant = false;
+      continue;
+    }
+
+    if (kind === "tool_result") {
+      const index = message.toolUseId
+        ? rowByToolUseId.get(message.toolUseId)
+        : undefined;
+      if (index !== undefined && index >= 0) {
+        const row = rows[index];
+        if (row.kind === "edit") {
+          rows[index] = message.isError
+            ? {
+                id: row.id,
+                kind: "tool",
+                command: row.spec.file,
+                detail: row.spec.file,
+                toolName: row.toolName,
+                status: "error",
+                output: message.text || undefined,
+                time: row.time,
+              }
+            : { ...row, applying: false };
+        } else if (row.kind === "tool") {
+          const meta = message.isError
+            ? null
+            : toolResultMeta(row.toolName ?? "", message.text || undefined);
+          rows[index] = {
+            ...row,
+            status: message.isError ? "error" : "success",
+            output: message.text || undefined,
+            range:
+              toolAction(row.toolName).kind === "read"
+                ? (readLineRange(null, message.text) ?? row.range)
+                : row.range,
+            metaKey: meta?.key,
+            metaCount: meta?.count,
+          };
+        }
+      }
+      mergeAssistant = false;
+      continue;
+    }
+
+    if (kind === "image" || kind === "document") {
+      const attachment = {
+        name:
+          kind === "image" ? "image" : message.text || "document",
+        mime: message.mediaType ?? "application/octet-stream",
+      };
+      const lastIndex = rows.length - 1;
+      const last = rows[lastIndex];
+      if (last?.kind === "user") {
+        rows[lastIndex] = {
+          ...last,
+          attachments: [...(last.attachments ?? []), attachment],
+        };
+      } else {
+        rows.push({
+          id: nextId(),
+          kind: "user",
+          text:
+            kind === "document" && message.text ? message.text : undefined,
+          attachments: [attachment],
+          time,
+        });
+      }
+      mergeAssistant = false;
+      continue;
+    }
+
+    // Plain text (also the fallback for unknown kinds).
+    if (message.role === "user") {
+      rows.push({ id: nextId(), kind: "user", text: message.text, time });
+      mergeAssistant = false;
+    } else if (
+      mergeAssistant &&
+      rows[rows.length - 1]?.kind === "assistant"
+    ) {
+      const lastIndex = rows.length - 1;
+      const last = rows[lastIndex];
+      if (last.kind === "assistant") {
+        rows[lastIndex] = {
+          ...last,
+          text: `${last.text ?? ""}${message.text}`,
+        };
+      }
+    } else {
+      rows.push({ id: nextId(), kind: "assistant", text: message.text, time });
+      mergeAssistant = true;
+    }
+  }
+
+  // A tool call whose result never arrived was interrupted mid-turn.
+  return rows.map((row) =>
+    row.kind === "tool" && row.status === "running"
+      ? { ...row, status: "error" as const }
+      : row,
+  );
+}
+
 /** Chat messages ready to paint, either restored natively or from a snapshot. */
 export async function loadResumeMessages(
   entry: SessionEntry,
@@ -163,13 +353,7 @@ export async function loadResumeMessages(
   const transcript = await invoke<SessionTranscript>("sessions_read", {
     sessionId: entry.id,
   });
-  const time = clock(transcript.updatedAt);
-  return transcript.messages.map((message, index) => ({
-    id: `${transcript.id}-m${index}`,
-    kind: message.role === "user" ? ("user" as const) : ("assistant" as const),
-    text: message.text,
-    time,
-  }));
+  return restoredMessages(entry.id, clock(transcript.updatedAt), transcript.messages);
 }
 
 export async function renameSession(entry: SessionEntry, title: string) {

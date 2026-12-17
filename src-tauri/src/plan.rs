@@ -59,10 +59,23 @@ pub fn wrap(tools: Vec<Box<dyn Tool>>, session_id: &str) -> Vec<Box<dyn Tool>> {
                     session_id: session_id.to_string(),
                     enter: false,
                 }),
-                other if MUTATING.contains(&other) => Box::new(PlanGuard {
-                    inner: tool,
-                    session_id: session_id.to_string(),
-                }),
+                // Named file writers, plus anything self-declared Execute or
+                // Dangerous (shell, MCP write tools, authoring tools): plan
+                // mode gates by capability, not by a name list that shell and
+                // MCP tools would slip past.
+                other
+                    if MUTATING.contains(&other)
+                        || matches!(
+                            tool.permission_level(),
+                            cersei::tools::PermissionLevel::Execute
+                                | cersei::tools::PermissionLevel::Dangerous
+                        ) =>
+                {
+                    Box::new(PlanGuard {
+                        inner: tool,
+                        session_id: session_id.to_string(),
+                    })
+                }
                 _ => tool,
             }
         })

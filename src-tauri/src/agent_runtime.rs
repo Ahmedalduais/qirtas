@@ -574,6 +574,24 @@ pub struct AgentRuntime {
     /// outside the agent so rebuilding it (new key, model or tools) does not
     /// make the user approve the same tool again.
     allowed_tools: Mutex<HashMap<String, Arc<Mutex<HashSet<String>>>>>,
+    /// Session ids with an `agent_start` currently building. Reserved before
+    /// any await so two overlapping starts can never both pass the running
+    /// check and spawn competing runs against one transcript.
+    starting: Arc<Mutex<HashSet<String>>>,
+}
+
+/// RAII release of a start reservation (see `AgentRuntime::starting`).
+struct StartReservation {
+    starting: Arc<Mutex<HashSet<String>>>,
+    session_id: String,
+}
+
+impl Drop for StartReservation {
+    fn drop(&mut self) {
+        if let Ok(mut starting) = self.starting.lock() {
+            starting.remove(&self.session_id);
+        }
+    }
 }
 
 impl AgentRuntime {
@@ -1241,21 +1259,35 @@ impl Tool for AskUserTool {
 
         let request_id = format!("ask-{}", ASK_SEQ.fetch_add(1, Ordering::SeqCst));
         let (tx, rx) = oneshot::channel();
-        if let Ok(mut pending) = self.pending.lock() {
-            pending.insert(request_id.clone(), (self.sink.session_id.clone(), tx));
+        let inserted = match self.pending.lock() {
+            Ok(mut pending) => {
+                pending.insert(request_id.clone(), (self.sink.session_id.clone(), tx));
+                true
+            }
+            Err(_) => false,
+        };
+        if !inserted {
+            return ToolResult::error("question bridge unavailable");
         }
+        let cleanup_id = request_id.clone();
 
         self.sink.emit(AgentWireEvent::QuestionAsked {
             request_id,
             questions,
         });
 
-        match rx.await {
-            Ok(answer) if answer.trim().is_empty() => ToolResult::success(
+        match tokio::time::timeout(std::time::Duration::from_secs(600), rx).await {
+            Ok(Ok(answer)) if answer.trim().is_empty() => ToolResult::success(
                 "The user skipped the question. Continue with your best judgment.",
             ),
-            Ok(answer) => ToolResult::success(format!("User answered:\n{answer}")),
-            Err(_) => ToolResult::error("question was cancelled"),
+            Ok(Ok(answer)) => ToolResult::success(format!("User answered:\n{answer}")),
+            Ok(Err(_)) => ToolResult::error("question was cancelled"),
+            Err(_) => {
+                if let Ok(mut pending) = self.pending.lock() {
+                    pending.remove(&cleanup_id);
+                }
+                ToolResult::error("question timed out; continue with your best judgment")
+            }
         }
     }
 }
@@ -1484,7 +1516,7 @@ fn build_tools(
                     // Reads and writes share one boundary: the model must not be
                     // able to edit `C:\Users\...` just because the write tools
                     // accept any absolute path.
-                    "Read" | "Write" | "Edit" | "MultiEdit" => {
+                    "Read" | "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => {
                         Box::new(WorkspaceGuard::new(tool, root, &["file_path"])) as Box<dyn Tool>
                     }
                     "ApplyPatch" => Box::new(WorkspaceGuard::for_patch(tool, root)),
@@ -1672,10 +1704,22 @@ impl Tool for McpTool {
             return cersei::tools::ToolResult::error("MCP client was not initialized");
         };
 
-        match client.call_tool(&self.tool, Some(input)).await {
-            Ok(text) => cersei::tools::ToolResult::success(text),
-            Err(error) => cersei::tools::ToolResult::error(format!(
+        // Bounded call: a hung server must not hold the turn (and the shared
+        // client lock) forever. The guard drops with the timeout, freeing
+        // the server slot for the next call.
+        match tokio::time::timeout(
+            std::time::Duration::from_secs(300),
+            client.call_tool(&self.tool, Some(input)),
+        )
+        .await
+        {
+            Ok(Ok(text)) => cersei::tools::ToolResult::success(text),
+            Ok(Err(error)) => cersei::tools::ToolResult::error(format!(
                 "MCP tool '{}' failed: {error}",
+                self.tool
+            )),
+            Err(_) => cersei::tools::ToolResult::error(format!(
+                "MCP tool '{}' timed out after 300s",
                 self.tool
             )),
         }
@@ -1909,8 +1953,17 @@ impl PermissionPolicy for BridgePolicy {
         }
 
         let (tx, rx) = oneshot::channel();
-        if let Ok(mut pending) = self.pending.lock() {
-            pending.insert(request.id.clone(), (self.sink.session_id.clone(), tx));
+        let inserted = match self.pending.lock() {
+            Ok(mut pending) => {
+                pending.insert(request.id.clone(), (self.sink.session_id.clone(), tx));
+                true
+            }
+            Err(_) => false,
+        };
+        if !inserted {
+            // Without a registered waiter nothing can ever answer this
+            // request; fail closed now instead of hanging the turn forever.
+            return PermissionDecision::Deny("permission bridge unavailable".into());
         }
 
         // The UI shows the tool row as "waiting" before the approval card, so a
@@ -1929,9 +1982,17 @@ impl PermissionPolicy for BridgePolicy {
             level: permission_label(request.permission_level).into(),
         });
 
-        let decision = match rx.await {
-            Ok(decision) => decision,
-            Err(_) => PermissionDecision::Deny("permission request cancelled".into()),
+        // A lost webview (reload, crash) must not hold the turn hostage:
+        // time out, unregister, and deny so the model can continue safely.
+        let decision = match tokio::time::timeout(std::time::Duration::from_secs(600), rx).await {
+            Ok(Ok(decision)) => decision,
+            Ok(Err(_)) => PermissionDecision::Deny("permission request cancelled".into()),
+            Err(_) => {
+                if let Ok(mut pending) = self.pending.lock() {
+                    pending.remove(&request.id);
+                }
+                PermissionDecision::Deny("permission request timed out".into())
+            }
         };
 
         if matches!(decision, PermissionDecision::AllowForSession)
@@ -2188,14 +2249,38 @@ fn map_event(event: AgentEvent) -> Option<AgentWireEvent> {
 
 /// One JSON object per line: a metadata header, then every cersei message.
 /// A half-written file is ignored line by line instead of losing the session.
-fn read_session(path: &Path) -> Vec<Message> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return Vec::new();
+/// Reads a stored transcript. A missing file is a legitimately new session
+/// (`Ok` empty); any other IO error or a corrupt line is an `Err` so callers
+/// never mistake damage for emptiness and overwrite the file.
+fn read_session(path: &Path) -> Result<Vec<Message>, String> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Vec::new());
+        }
+        Err(error) => {
+            return Err(format!(
+                "could not read transcript {}: {error}",
+                path.display()
+            ));
+        }
     };
-    text.lines()
-        .skip(1)
-        .filter_map(|line| serde_json::from_str::<Message>(line).ok())
-        .collect()
+    let mut messages = Vec::new();
+    for line in text.lines().skip(1) {
+        if line.trim().is_empty() {
+            continue;
+        }
+        match serde_json::from_str::<Message>(line) {
+            Ok(message) => messages.push(message),
+            Err(error) => {
+                return Err(format!(
+                    "corrupt transcript line in {}: {error}",
+                    path.display()
+                ));
+            }
+        }
+    }
+    Ok(messages)
 }
 
 /// Removes the last user prompt and its answer from a stored transcript.
@@ -2241,11 +2326,15 @@ fn trim_last_turn(path: &Path) -> usize {
     removed
 }
 
-fn write_session(path: &Path, provider: &str, model: &str, messages: &[Message]) {
-    if let Some(parent) = path.parent()
-        && std::fs::create_dir_all(parent).is_err()
-    {
-        return;
+fn write_session(
+    path: &Path,
+    provider: &str,
+    model: &str,
+    messages: &[Message],
+) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
     }
 
     let updated = std::time::SystemTime::now()
@@ -2280,17 +2369,18 @@ fn write_session(path: &Path, provider: &str, model: &str, messages: &[Message])
     out.push('\n');
 
     for message in messages {
-        if let Ok(line) = serde_json::to_string(message) {
-            out.push_str(&line);
-            out.push('\n');
-        }
+        // A message that will not serialize is a hard failure: writing the
+        // file without it would silently drop part of the conversation.
+        let line = serde_json::to_string(message)
+            .map_err(|error| format!("could not serialize transcript: {error}"))?;
+        out.push_str(&line);
+        out.push('\n');
     }
 
     // Write-then-rename keeps the previous transcript if this process dies.
     let temp = path.with_extension("jsonl.tmp");
-    if std::fs::write(&temp, out).is_ok() {
-        let _ = std::fs::rename(&temp, path);
-    }
+    std::fs::write(&temp, out).map_err(|error| format!("could not write {error}"))?;
+    std::fs::rename(&temp, path).map_err(|error| format!("could not replace transcript: {error}"))
 }
 
 #[tauri::command]
@@ -2313,6 +2403,25 @@ pub async fn agent_start(
                 std::process::id()
             )
         });
+
+    // Reserve this session before any await (the build below can wait ~25s on
+    // cold MCP connects). Without it, two overlapping starts both pass the
+    // running check further down and spawn competing runs that clobber each
+    // other's handles and transcript writes. The guard releases on every
+    // return path, including build failures.
+    let _reservation = {
+        let mut starting = state
+            .starting
+            .lock()
+            .map_err(|_| "runtime lock poisoned".to_string())?;
+        if !starting.insert(session_id.clone()) {
+            return Err("a turn is already running in this session".into());
+        }
+        StartReservation {
+            starting: Arc::clone(&state.starting),
+            session_id: session_id.clone(),
+        }
+    };
 
     // The MCP store is read from disk, so `request.config` does not see a server
     // the agent added mid-conversation. Fold the store into the reuse signature
@@ -2388,11 +2497,22 @@ pub async fn agent_start(
 
     // A fresh process (webview reload or app restart) has no live session; the
     // JSONL transcript written after the previous turn restores the context.
+    // A transcript that exists but cannot be read must never be overwritten
+    // by this run's final write, so persistence is disabled for it entirely.
+    let mut persist_path = store_path.clone();
     if previous_messages.is_empty()
         && let Some(path) = store_path.as_deref()
     {
-        previous_messages = read_session(path);
-        restored_messages = previous_messages.len();
+        match read_session(path) {
+            Ok(loaded) => {
+                restored_messages = loaded.len();
+                previous_messages = loaded;
+            }
+            Err(error) => {
+                eprintln!("transcript restore skipped: {error}");
+                persist_path = None;
+            }
+        }
     }
 
     let seq = reusable
@@ -2460,13 +2580,9 @@ pub async fn agent_start(
                     &config.allowed_skills,
                     config.skills_mode != crate::agents::SCOPE_SELECTED,
                 );
-                // Snapshot every file a mutating tool is about to touch, so the
-                // user can review and rewind the turn from the Changes panel.
-                if let Some(root) = workspace {
-                    tools = crate::checkpoints::wrap(tools, &session_id, root);
-                }
-                // Plan mode is enforced here: cersei's flag alone changes nothing.
-                tools = crate::plan::wrap(tools, &session_id);
+                // Checkpoint/plan wrapping happens further down, around the
+                // complete registry (built-ins, app tools and MCP tools), so
+                // nothing mutating escapes either gate.
                 if tool_ids.iter().any(|tool| tool == "proposeProfile") {
                     tools.push(Box::new(crate::agents::ProposeProfileTool::new(
                         app.clone(),
@@ -2515,6 +2631,14 @@ pub async fn agent_start(
                 // Help ids written by older builds resolve to the tool they enable,
                 // so the prompt lists a tool only when it is actually registered.
                 let prompt_tools = tool_ids.clone();
+
+                // Wrap last, around the complete registry: checkpoints
+                // snapshot before any mutating tool runs, and the plan guard
+                // sits outermost so a blocked write never even takes one.
+                if let Some(root) = workspace {
+                    tools = crate::checkpoints::wrap(tools, &session_id, root);
+                }
+                tools = crate::plan::wrap(tools, &session_id);
 
                 // One shared operating contract for every agent, then the profile's
                 // role text, then the live environment. `cersei-agent` sends this
@@ -2643,7 +2767,14 @@ pub async fn agent_start(
         state.drop_pending_for(&session_id);
     }
 
-    if let Ok(mut sessions) = state.sessions.lock() {
+    {
+        // A poisoned lock must fail the start here, before `running` is set
+        // and the task spawns: an uninserted handle would leave an orphan run
+        // that cancel/inject/status can never reach.
+        let mut sessions = state
+            .sessions
+            .lock()
+            .map_err(|_| "runtime lock poisoned".to_string())?;
         sessions.insert(
             session_id.clone(),
             SessionHandle {
@@ -2739,6 +2870,12 @@ pub async fn agent_start(
         let mut retries = 0u32;
 
         loop {
+            // Cancel pressed during backoff (or before the first attempt)
+            // lands here, before anything new is pushed onto the history.
+            if cancelled.load(Ordering::SeqCst) {
+                sink.emit(AgentWireEvent::Cancelled);
+                break;
+            }
             // Each queued follow-up turn gets its own checkpoint.
             let _turn = checkpoint_root
                 .as_deref()
@@ -2830,7 +2967,19 @@ pub async fn agent_start(
                     },
                 });
                 let seconds = if retries == 1 { 2 } else { 5 };
-                tokio::time::sleep(std::time::Duration::from_secs(seconds)).await;
+                // The failed attempt already pushed the user prompt into the
+                // agent history; rewind it so the retry does not duplicate
+                // the prompt (and the duplicate is never persisted).
+                agent.rewind_last_turn();
+                // Cancellable backoff: wake promptly when the user stops the
+                // turn; the loop-top check then reports the cancellation
+                // instead of launching another attempt.
+                for _ in 0..(seconds * 10) {
+                    if cancelled.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                }
                 continue;
             }
 
@@ -2870,6 +3019,7 @@ pub async fn agent_start(
                     });
                     prompt = turn.prompt;
                     turn_blocks = turn.attachments;
+                    retries = 0;
                 }
                 None => break,
             }
@@ -2896,15 +3046,23 @@ pub async fn agent_start(
         // The lock is shared with `discard_session`, so a delete that lands
         // while the turn is finishing either prevents this write or happens
         // after it; the file is never resurrected.
-        if let Some(path) = store_path {
+        if let Some(path) = persist_path {
             let _guard = persist
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             if !discard.load(Ordering::SeqCst) {
-                write_session(&path, &provider_name, &model_name, &agent.messages());
-                sink.emit(AgentWireEvent::SessionSaved {
-                    id: session_id.clone(),
-                });
+                match write_session(&path, &provider_name, &model_name, &agent.messages()) {
+                    Ok(()) => {
+                        sink.emit(AgentWireEvent::SessionSaved {
+                            id: session_id.clone(),
+                        });
+                    }
+                    Err(error) => {
+                        sink.emit(AgentWireEvent::Error {
+                            message: format!("failed to save transcript: {error}"),
+                        });
+                    }
+                }
             }
         }
     });
@@ -3251,8 +3409,8 @@ mod tests {
             },
         ];
 
-        write_session(&path, "google", "gemini-test", &messages);
-        let loaded = read_session(&path);
+        write_session(&path, "google", "gemini-test", &messages).unwrap();
+        let loaded = read_session(&path).unwrap();
         assert_eq!(loaded.len(), 2);
         assert!(matches!(
             &loaded[0].content,
@@ -3261,7 +3419,13 @@ mod tests {
         assert!(matches!(&loaded[1].content, MessageContent::Text(text) if text == "hello"));
 
         // A missing file must look like an empty conversation, never an error.
-        assert!(read_session(&dir.join("missing.jsonl")).is_empty());
+        assert!(read_session(&dir.join("missing.jsonl")).unwrap().is_empty());
+
+        // A corrupt line must surface as an error, never as an empty
+        // conversation the next write would silently replace.
+        let corrupt = dir.join("agent-corrupt.jsonl");
+        std::fs::write(&corrupt, "{\"kind\":\"meta\"}\n{not json}\n").unwrap();
+        assert!(read_session(&corrupt).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

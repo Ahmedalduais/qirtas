@@ -8,8 +8,9 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
-use cersei::types::{Message, Role};
+use cersei::types::{ContentBlock, Message, Role, ToolResultContent};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tauri::State;
 
 use crate::agent_runtime::AgentRuntime;
@@ -34,7 +35,55 @@ pub struct SessionSummary {
 pub struct SessionMessage {
     /// `user` or `assistant`.
     pub role: String,
+    /// Block kind: `text`, `thinking`, `tool_use`, `tool_result`, `image`
+    /// or `document`. One stored message expands to one row per block so
+    /// the UI can rebuild its rich transcript (tool rows, diffs, reasoning).
+    pub kind: String,
     pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_use_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_error: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_type: Option<String>,
+}
+
+impl SessionMessage {
+    fn text(role: &str, kind: &str, text: String) -> Self {
+        Self {
+            role: role.into(),
+            kind: kind.into(),
+            text,
+            tool_use_id: None,
+            tool_name: None,
+            input: None,
+            is_error: None,
+            media_type: None,
+        }
+    }
+}
+
+/// Flattens a tool result's content (text or nested blocks) to plain text.
+fn result_text(content: &ToolResultContent) -> String {
+    match content {
+        ToolResultContent::Text(text) => text.clone(),
+        ToolResultContent::Blocks(blocks) => blocks
+            .iter()
+            .filter_map(|block| match block {
+                ContentBlock::Text { text } => Some(text.clone()),
+                ContentBlock::ToolResult {
+                    content: nested, ..
+                } => Some(result_text(nested)),
+                ContentBlock::Thinking { thinking, .. } => Some(thinking.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join(""),
+    }
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -176,25 +225,86 @@ fn transcript(path: &Path, id: &str) -> Option<SessionTranscript> {
         return None;
     }
     let meta = read_meta(path);
-    let messages = read_messages(path)
-        .into_iter()
-        .filter_map(|message| {
-            let role = match message.role {
-                Role::User => "user",
-                Role::Assistant => "assistant",
-                // System prompts are runtime detail, not part of the history.
-                Role::System => return None,
-            };
-            let text = message.get_all_text();
-            if text.trim().is_empty() {
-                return None;
+    let mut messages = Vec::new();
+    for message in read_messages(path) {
+        let role = match message.role {
+            Role::User => "user",
+            Role::Assistant => "assistant",
+            // System prompts are runtime detail, not part of the history.
+            Role::System => continue,
+        };
+        for block in message.content_blocks() {
+            match block {
+                ContentBlock::Text { text } => {
+                    if !text.trim().is_empty() {
+                        messages.push(SessionMessage::text(role, "text", text));
+                    }
+                }
+                ContentBlock::Thinking { thinking, .. } => {
+                    if !thinking.trim().is_empty() {
+                        messages.push(SessionMessage::text(role, "thinking", thinking));
+                    }
+                }
+                ContentBlock::ToolUse { id, name, input } => {
+                    messages.push(SessionMessage {
+                        role: role.into(),
+                        kind: "tool_use".into(),
+                        text: String::new(),
+                        tool_use_id: Some(id),
+                        tool_name: Some(name),
+                        input: Some(input),
+                        is_error: None,
+                        media_type: None,
+                    });
+                }
+                ContentBlock::ToolResult {
+                    tool_use_id,
+                    content,
+                    is_error,
+                } => {
+                    let text = result_text(&content);
+                    let failed = is_error.unwrap_or(false);
+                    if !text.trim().is_empty() || failed {
+                        messages.push(SessionMessage {
+                            role: role.into(),
+                            kind: "tool_result".into(),
+                            text,
+                            tool_use_id: Some(tool_use_id),
+                            tool_name: None,
+                            input: None,
+                            is_error: Some(failed),
+                            media_type: None,
+                        });
+                    }
+                }
+                ContentBlock::Image { source } => {
+                    messages.push(SessionMessage {
+                        role: role.into(),
+                        kind: "image".into(),
+                        text: String::new(),
+                        tool_use_id: None,
+                        tool_name: None,
+                        input: None,
+                        is_error: None,
+                        media_type: source.media_type,
+                    });
+                }
+                ContentBlock::Document { source, title, .. } => {
+                    messages.push(SessionMessage {
+                        role: role.into(),
+                        kind: "document".into(),
+                        text: title.unwrap_or_default(),
+                        tool_use_id: None,
+                        tool_name: None,
+                        input: None,
+                        is_error: None,
+                        media_type: source.media_type,
+                    });
+                }
+                ContentBlock::RedactedThinking { .. } | ContentBlock::Opaque => {}
             }
-            Some(SessionMessage {
-                role: role.into(),
-                text,
-            })
-        })
-        .collect();
+        }
+    }
 
     Some(SessionTranscript {
         id: id.to_string(),
@@ -222,6 +332,11 @@ fn export_markdown(transcript: &SessionTranscript) -> String {
     }
 
     for message in &transcript.messages {
+        // Markdown export stays a readable conversation: tool calls,
+        // results and thinking are UI rows, not prose.
+        if message.kind != "text" {
+            continue;
+        }
         let who = if message.role == "user" {
             "You"
         } else {
@@ -417,6 +532,58 @@ mod tests {
         assert!(markdown.contains("**You**"));
         assert!(markdown.contains("**Qirtas**"));
         assert!(markdown.contains("On it."));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn transcript_expands_tool_and_thinking_blocks() {
+        let (dir, path) = temp_file("rich");
+        let mut out = format!(
+            "{}\n",
+            serde_json::json!({"kind": "meta", "provider": "p", "model": "m", "updatedAt": 7})
+        );
+        for message in [
+            Message::user("Do it"),
+            Message::assistant_blocks(vec![
+                ContentBlock::Thinking {
+                    thinking: "planning".into(),
+                    signature: String::new(),
+                },
+                ContentBlock::ToolUse {
+                    id: "call-1".into(),
+                    name: "Read".into(),
+                    input: serde_json::json!({"file_path": "a.rs"}),
+                },
+                ContentBlock::Text {
+                    text: "Reading now.".into(),
+                },
+            ]),
+            Message::user_blocks(vec![ContentBlock::ToolResult {
+                tool_use_id: "call-1".into(),
+                content: ToolResultContent::Text("file body".into()),
+                is_error: None,
+            }]),
+        ] {
+            out.push_str(&serde_json::to_string(&message).unwrap());
+            out.push('\n');
+        }
+        fs::write(&path, out).unwrap();
+
+        let read = transcript(&path, "rich").unwrap();
+        let kinds: Vec<&str> = read.messages.iter().map(|m| m.kind.as_str()).collect();
+        assert_eq!(
+            kinds,
+            ["text", "thinking", "tool_use", "text", "tool_result"]
+        );
+        assert_eq!(read.messages[2].tool_name.as_deref(), Some("Read"));
+        assert_eq!(read.messages[2].tool_use_id.as_deref(), Some("call-1"));
+        assert_eq!(
+            read.messages[2].input.as_ref().unwrap()["file_path"],
+            "a.rs"
+        );
+        assert_eq!(read.messages[4].text, "file body");
+        assert_eq!(read.messages[4].is_error, Some(false));
 
         let _ = fs::remove_dir_all(&dir);
     }

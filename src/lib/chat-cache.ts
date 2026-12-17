@@ -1,4 +1,5 @@
 import type { ChatMessage, Task } from "@/lib/chat-data";
+import { isNativeFs } from "@/lib/fs";
 
 export type ChatSnapshot = {
   messages: ChatMessage[];
@@ -10,12 +11,20 @@ export type ChatSnapshot = {
 };
 
 /**
- * Transcripts survive tab switches, reloads and app restarts. They are written
- * through a short debounce because streaming appends a message update per token,
- * and a single `JSON.stringify` per token would stall the renderer.
+ * Transcript snapshots glide across tab switches inside the session.
+ *
+ * On the desktop (native) the JSONL store in the app-data `sessions` folder
+ * is the single source of truth, so snapshots live in memory only: panes
+ * rehydrate from `sessions_read` whenever their in-memory copy is empty.
+ * Persisting every transcript into the ~5MB localStorage quota instead let
+ * the quota-pruning path silently drop whole conversations from disk when
+ * the store filled up. The browser preview has no backend store, so there
+ * localStorage remains the only home and keeps the debounced persistence.
  */
 const STORAGE_KEY = "cersei-transcripts";
 const DEBOUNCE_MS = 600;
+const PERSIST_SNAPSHOTS =
+  typeof window !== "undefined" && !isNativeFs;
 
 function isSnapshot(value: unknown): value is ChatSnapshot {
   if (!value || typeof value !== "object") return false;
@@ -47,6 +56,16 @@ function settle(messages: ChatMessage[]): ChatMessage[] {
 function loadSnapshots(): Map<string, ChatSnapshot> {
   const snapshots = new Map<string, ChatSnapshot>();
   if (typeof window === "undefined") return snapshots;
+  if (isNativeFs) {
+    // Drop the legacy localStorage copies: they duplicated the JSONL store
+    // and their only remaining effect was eating the shared quota.
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      /* storage unavailable: nothing to reclaim */
+    }
+    return snapshots;
+  }
 
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -115,7 +134,7 @@ function trimSnapshot(snapshot: ChatSnapshot): ChatSnapshot {
 
 function flush() {
   flushHandle = null;
-  if (typeof window === "undefined") return;
+  if (!PERSIST_SNAPSHOTS) return;
   const entries = [...snapshots.entries()];
   try {
     writeAll(entries);
@@ -164,7 +183,7 @@ export function listChatSnapshots(): { paneId: string; snapshot: ChatSnapshot }[
 
 export function writeChatSnapshot(paneId: string, snapshot: ChatSnapshot) {
   snapshots.set(paneId, { ...snapshot, updatedAt: Date.now() });
-  if (typeof window === "undefined") return;
+  if (!PERSIST_SNAPSHOTS) return;
   if (flushHandle !== null) return;
 
   flushHandle = window.setTimeout(flush, DEBOUNCE_MS);
