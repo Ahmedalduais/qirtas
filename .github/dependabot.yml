@@ -9,6 +9,11 @@ updates:
     groups:
       rust-dependencies:
         patterns: ["*"]
+    ignore:
+      # Keep grafeo on 0.5 while cersei-memory 0.2.6 still depends on 0.5:
+      # the direct dependency exists only to unify the `lpg` feature onto
+      # that same version, so bumping it alone breaks graph memory.
+      - dependency-name: "grafeo"
 
   - package-ecosystem: npm
     directory: /
